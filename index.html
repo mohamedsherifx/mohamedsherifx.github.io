@@ -144,7 +144,8 @@ h2{font-size:clamp(23px,6vw,32px);line-height:1.42;margin:10px 0 14px;font-weigh
 .order .place{display:none;width:100%;margin:-4px 0 13px;min-height:44px;border:1px solid #D8E6F2;border-radius:14px;padding:0 13px;font-family:inherit;font-size:14px;color:var(--ink);background:#fff;text-align:right}
 .order .place::placeholder{color:var(--muted);font-size:13px}
 .order .place:focus{outline:2px solid var(--cyan);outline-offset:1px}
-.order.other .place{display:block}
+.order.other .place-area{display:block}
+.order.otherneed .place-need{display:block}
 .order .step2{display:none}
 .order[data-area] .step2{display:block}
 .order .go{width:100%;max-width:none;min-height:52px;font-size:15.5px;margin:2px 0 0}
@@ -402,16 +403,18 @@ h2{font-size:clamp(23px,6vw,32px);line-height:1.42;margin:10px 0 14px;font-weigh
         <button type="button" class="chip" aria-pressed="false">حازق</button>
         <button type="button" class="chip" aria-pressed="false">مكان تاني</button>
       </div>
-      <input class="place" id="place" type="text" inputmode="text" autocomplete="off" placeholder="اكتب اسم المكان أو القرية" aria-label="اسم المكان">
+      <input class="place place-area" id="place" type="text" inputmode="text" autocomplete="off" placeholder="اكتب اسم المكان أو القرية" aria-label="اسم المكان">
       <div class="step2">
-        <p class="q"><i>2</i> محتاج إيه؟ <em>اختياري</em></p>
+        <p class="q"><i>2</i> محتاج إيه؟ <em>اختار واحد أو أكتر</em></p>
         <div class="chips" id="needs">
           <button type="button" class="chip" aria-pressed="false">حقن ومحاليل</button>
           <button type="button" class="chip" aria-pressed="false">غيار جروح</button>
           <button type="button" class="chip" aria-pressed="false">قسطرة</button>
           <button type="button" class="chip" aria-pressed="false">متابعة حالة</button>
           <button type="button" class="chip" aria-pressed="false">مش متأكد</button>
+          <button type="button" class="chip" aria-pressed="false">شيء آخر</button>
         </div>
+        <input class="place place-need" id="other" type="text" inputmode="text" autocomplete="off" placeholder="اكتب اللي محتاجه" aria-label="طلب آخر">
       </div>
       <a class="btn go" id="go" href="https://wa.me/201012390085?text=%D8%A7%D9%84%D8%B3%D9%84%D8%A7%D9%85%20%D8%B9%D9%84%D9%8A%D9%83%D9%85%20%D9%85%D8%B3%D8%AA%D8%B1%20%D9%85%D8%AD%D9%85%D8%AF%D8%8C%20%D8%B9%D8%A7%D9%8A%D8%B2%20%D8%B2%D9%8A%D8%A7%D8%B1%D8%A9%20%D8%AA%D9%85%D8%B1%D9%8A%D8%B6%20%D9%85%D9%86%D8%B2%D9%84%D9%8A."><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 00-8.6 15.1L2 22l5-1.3A10 10 0 1012 2zm5.3 14.1c-.2.6-1.2 1.2-1.7 1.2-.5.1-1 .1-1.6-.1a12 12 0 01-4.4-2.8 10 10 0 01-1.9-3c-.2-.6-.1-1.2.2-1.6.2-.3.5-.6.8-.8.2-.1.5-.1.7 0 .2 0 .3.1.4.4l.7 1.6c.1.2 0 .4-.1.5l-.5.6c-.1.2-.2.3 0 .6.4.7 1 1.4 1.6 1.9.5.4 1 .6 1.3.7.2.1.4 0 .5-.1l.6-.7c.1-.2.3-.2.5-.1l1.5.8c.2.1.3.2.3.4 0 .2 0 .7-.1 1z"/></svg> ابعت الطلب على واتساب</a>
       <p class="fine">هيفتح واتساب برسالة جاهزة فيها منطقتك وطلبك، وتقدر تعدّلها.<br><span class="nw">أو اتصل على <a class="tel" href="tel:+201012390085" dir="ltr">0101 239 0085</a></span></p>
@@ -558,20 +561,26 @@ h2{font-size:clamp(23px,6vw,32px);line-height:1.42;margin:10px 0 14px;font-weigh
 <script>
 (function(){
   var NUM='201012390085', order=document.getElementById('order'); if(!order) return;
-  var go=document.getElementById('go'), area='', need='', other=false, place=document.getElementById('place');
+  var go=document.getElementById('go'), place=document.getElementById('place'), otherEl=document.getElementById('other');
+  var area='', otherArea=false, needs=[], otherNeed='', otherNeedOn=false;
   function text(){
     var L=['السلام عليكم مستر محمد، عايز زيارة تمريض منزلي.'];
     if(area) L.push('المنطقة: '+area);
-    if(need) L.push(need==='مش متأكد'?'مش متأكد محتاج إيه بالظبط':'محتاج: '+need);
+    var list=needs.slice();
+    if(otherNeed) list.push(otherNeed);
+    if(list.length===1 && list[0]==='مش متأكد'){L.push('مش متأكد محتاج إيه بالظبط');}
+    else if(list.length){L.push('محتاج: '+list.join('، '));}
     return L.join('\n');
   }
   function sync(){
     go.href='https://wa.me/'+NUM+'?text='+encodeURIComponent(text());
-    if(area||other){order.setAttribute('data-area','1');}else{order.removeAttribute('data-area');}
-    order.classList.toggle('other', other);
+    if(area||otherArea||needs.length||otherNeedOn){order.setAttribute('data-area','1');}else{order.removeAttribute('data-area');}
+    order.classList.toggle('other', otherArea);
+    order.classList.toggle('otherneed', otherNeedOn);
     [].forEach.call(order.querySelectorAll('.chip'),function(c){
-      var t=c.textContent.trim();
-      var on=(c.parentNode.id==='areas')?(t==='مكان تاني'?other:t===area):(t===need);
+      var t=c.textContent.trim(), on;
+      if(c.parentNode.id==='areas'){ on = (t==='مكان تاني') ? otherArea : (t===area); }
+      else { on = (t==='شيء آخر') ? otherNeedOn : (needs.indexOf(t)>-1); }
       c.setAttribute('aria-pressed', on?'true':'false');
     });
   }
@@ -580,22 +589,31 @@ h2{font-size:clamp(23px,6vw,32px);line-height:1.42;margin:10px 0 14px;font-weigh
     var t=b.textContent.trim();
     if(b.parentNode.id==='areas'){
       if(t==='مكان تاني'){
-        other=!other;
-        if(other){area='';place.value='';setTimeout(function(){place.focus();order.scrollIntoView({block:'center',behavior:'smooth'});},80);}
-        else{place.value='';area='';need='';}
-      }else{
-        other=false; place.value='';
+        otherArea=!otherArea;
+        if(otherArea){area='';place.value='';setTimeout(function(){place.focus();order.scrollIntoView({block:'center',behavior:'smooth'});},80);}
+        else{place.value='';area='';}
+      } else {
+        otherArea=false; place.value='';
         area=(area===t)?'':t;
-        if(!area){need='';}
       }
-    }else{need=(need===t)?'':t;}
+    } else {
+      if(t==='شيء آخر'){
+        otherNeedOn=!otherNeedOn;
+        if(otherNeedOn){setTimeout(function(){otherEl.focus();order.scrollIntoView({block:'center',behavior:'smooth'});},80);}
+        else{otherEl.value='';otherNeed='';}
+      } else if(t==='مش متأكد'){
+        needs = (needs.length===1 && needs[0]==='مش متأكد') ? [] : ['مش متأكد'];
+        if(needs.length){otherNeedOn=false;otherEl.value='';otherNeed='';}
+      } else {
+        needs = needs.filter(function(x){return x!=='مش متأكد';});
+        var i=needs.indexOf(t);
+        if(i>-1){needs.splice(i,1);}else{needs.push(t);}
+      }
+    }
     sync();
   });
-  if(place){place.addEventListener('input',function(){
-    area=place.value.trim();
-    if(!other){other=true;}
-    sync();
-  });}
+  if(place){place.addEventListener('input',function(){area=place.value.trim(); if(area){otherArea=true;} sync();});}
+  if(otherEl){otherEl.addEventListener('input',function(){otherNeed=otherEl.value.trim(); sync();});}
   sync();
 })();
 </script>
