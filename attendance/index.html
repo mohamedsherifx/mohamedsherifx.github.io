@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>حضور الشيفتات · مستشفى المدينة</title>
+<meta name="description" content="تسجيل شيفتات النهار والليل ومتابعة ساعات الشهر.">
+<meta name="theme-color" content="#162D57">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<style>
+@font-face{font-family:Plex;src:url(../plex-400-ar.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:Plex;src:url(../plex-700-ar.woff2) format('woff2');font-weight:700;font-display:swap}
+:root{
+--white:#fff;--navy:#162D57;--navy-2:#0F2144;--cyan:#49C4E3;--cyan-deep:#1673A8;
+--ink:#162D57;--body:#52617A;--muted:#67768D;
+--tint:#EAF7FC;--tint-2:#F4FAFD;--line:#E3EEF7;--line-2:#EFF6FB;
+--r-lg:28px;--r-md:18px;
+--shadow:0 12px 30px rgba(22,45,87,.07);
+--shadow-2:0 14px 34px rgba(22,45,87,.09);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--white);color:var(--ink);font-family:Plex,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:16px;line-height:1.7;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+:focus-visible{outline:2px solid var(--navy);outline-offset:3px;border-radius:10px}
+svg{display:block}
+
+/* header */
+.hed{background:var(--white);border-bottom:1px solid var(--line-2)}
+.hed .in{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;max-width:760px;margin:0 auto}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.mark{width:40px;height:40px;border-radius:12px;background:var(--tint);border:1px solid #CFE9F5;display:grid;place-items:center;flex:none}
+.brand .nm{font-weight:700;font-size:16px;line-height:1.25;display:block;white-space:nowrap}
+.brand .ttl{font-size:11.5px;color:var(--cyan-deep);font-weight:700;margin-top:2px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ghost{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 13px;border-radius:999px;background:var(--tint);color:#136F9E;font-size:12.5px;font-weight:700;border:1px solid #CFE9F5;white-space:nowrap;flex:none}
+
+main{max-width:760px;margin:0 auto;padding:16px 18px 40px}
+.grid{display:block}
+.col+.col{margin-top:14px}
+
+/* generic card */
+.card{background:var(--white);border:1px solid #D8E6F2;border-radius:var(--r-lg);box-shadow:var(--shadow-2);padding:16px}
+.card.tint{background:var(--tint-2);border-color:var(--line);box-shadow:none}
+
+/* pick */
+.pick h1{font-size:22px;line-height:1.4;margin:2px 0 4px;font-weight:700}
+.pick p{margin:0 0 14px;color:var(--body);font-size:14px}
+.names{display:grid;gap:10px}
+.namebtn{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:64px;padding:0 16px;border-radius:var(--r-md);background:var(--white);border:1px solid #D8E6F2;box-shadow:var(--shadow);font-weight:700;font-size:18px;color:var(--navy);width:100%;text-align:right}
+.namebtn:active{transform:scale(.995)}
+.namebtn .ini{width:38px;height:38px;border-radius:50%;background:var(--tint);border:1px solid #CFE9F5;display:grid;place-items:center;color:var(--cyan-deep);font-size:16px;flex:none}
+.namebtn .arw{color:#9DB2C6;font-size:20px;line-height:1}
+
+/* start */
+.starts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.start24{grid-column:1 / -1;flex-direction:row;align-items:center;justify-content:center;gap:10px;min-height:66px}
+.start24 .lbl{font-size:17px}
+.start24 .sub{font-size:12px}
+.start{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:104px;padding:12px 8px;border-radius:var(--r-md);background:var(--white);border:1px solid #D8E6F2;box-shadow:var(--shadow);width:100%}
+.start .lbl{font-weight:700;font-size:18px;color:var(--navy);line-height:1.2}
+.start .sub{font-size:11.5px;color:var(--muted);line-height:1.2}
+.start:active{transform:scale(.99)}
+.hint{margin:10px 2px 0;font-size:12.5px;color:var(--muted);text-align:center}
+
+/* running */
+.run{background:var(--navy);border-radius:var(--r-lg);padding:18px;color:#fff;box-shadow:0 16px 34px rgba(22,45,87,.24)}
+.run-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.live{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:#BFE3F1}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--cyan);box-shadow:0 0 0 4px rgba(73,196,227,.22)}
+.run-time{font-size:40px;font-weight:700;letter-spacing:.5px;line-height:1.2;margin:10px 0 2px;font-variant-numeric:tabular-nums;font-feature-settings:"tnum";direction:ltr;unicode-bidi:isolate;text-align:right}
+.run-meta{font-size:13px;color:#C7D8EC;line-height:1.7}
+.finish{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:56px;margin-top:14px;border-radius:var(--r-md);background:#fff;color:var(--navy);font-weight:700;font-size:16.5px}
+.finish:active{transform:scale(.995)}
+
+/* chips */
+.chip{display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:1}
+.chip-day{background:#EAF7FC;color:#136F9E;border:1px solid #CFE9F5}
+.chip-night{background:#E9EDF5;color:#33436B;border:1px solid #D5DDEC}
+.chip-24{background:#EAF1FA;color:#1B4A82;border:1px solid #CFDDEF}
+.run .chip-day{background:rgba(73,196,227,.16);color:#CFEFFA;border-color:rgba(73,196,227,.4)}
+.run .chip-night{background:rgba(255,255,255,.14);color:#E6EEF9;border-color:rgba(255,255,255,.28)}
+.run .chip-24{background:rgba(255,255,255,.14);color:#E6EEF9;border-color:rgba(255,255,255,.28)}
+
+/* month */
+.mhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.mtitle{font-weight:700;font-size:16px;color:var(--navy)}
+.nav{width:36px;height:36px;border-radius:50%;background:var(--tint);border:1px solid #CFE9F5;color:#136F9E;font-size:18px;line-height:1;display:grid;place-items:center;flex:none}
+.nav[disabled]{opacity:.35;cursor:default}
+.tot{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.tot-num{font-size:30px;font-weight:700;color:var(--navy);line-height:1.2}
+.tot-lbl{font-size:12.5px;color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.stat{background:var(--tint-2);border:1px solid var(--line);border-radius:var(--r-md);padding:9px 8px;text-align:center}
+.stat b{display:block;font-size:19px;color:var(--navy);line-height:1.2}
+.stat span{font-size:11.5px;color:var(--body);line-height:1.3;display:block}
+.note{margin:10px 2px 0;font-size:12.5px;color:var(--muted)}
+
+/* list */
+.ltitle{font-weight:700;font-size:15px;margin:0 0 10px;color:var(--navy)}
+.row{display:flex;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--line-2)}
+.row:first-of-type{border-top:0}
+.r-main{flex:1 1 auto;min-width:0}
+.r-date{font-weight:700;font-size:14px;color:var(--navy);line-height:1.35}
+.r-time{font-size:12.5px;color:var(--body);line-height:1.5;margin-top:2px}
+.r-side{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.r-dur{font-size:12px;color:var(--muted)}
+.del{flex:none;width:36px;height:36px;border-radius:50%;background:#FBF1F1;border:1px solid #F0DADA;color:#B0453F;display:grid;place-items:center}
+.confirm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-start}
+.confirm .q{font-size:13px;color:var(--navy);font-weight:700}
+.yes{min-height:34px;padding:0 12px;border-radius:999px;background:#B0453F;color:#fff;font-size:12.5px;font-weight:700}
+.no{min-height:34px;padding:0 12px;border-radius:999px;background:var(--white);border:1px solid #D8E6F2;color:var(--navy);font-size:12.5px;font-weight:700}
+.empty{font-size:13.5px;color:var(--muted);padding:6px 0}
+
+.fine{font-size:12px;color:var(--muted);text-align:center;margin:18px 4px 0;line-height:1.8}
+[hidden]{display:none!important}
+
+@media (min-width:900px){
+  main{max-width:980px;padding:22px 24px 56px}
+  .hed .in{max-width:980px;padding:14px 24px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+  .col+.col{margin-top:0}
+  .pick{max-width:520px;margin:0 auto}
+  .starts{gap:14px}
+  .start{min-height:118px}
+}
+</style>
+</head>
+<body>
+
+<header class="hed">
+  <div class="in">
+    <div class="brand">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#162D57" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3.2" y="5" width="17.6" height="15.4" rx="3.4"/>
+          <path d="M3.2 9.6h17.6M8 3.2v3.4M16 3.2v3.4"/>
+          <path d="M12 12.6v3.2l2.2 1.3" stroke="#49C4E3"/>
+        </svg>
+      </span>
+      <span style="min-width:0">
+        <span class="nm">حضور الشيفتات</span>
+        <span class="ttl">مستشفى المدينة</span>
+      </span>
+    </div>
+    <button class="ghost" id="whoBtn" hidden>تغيير الاسم</button>
+  </div>
+</header>
+
+<main>
+  <section class="card pick" id="pick" hidden>
+    <h1>إنت مين؟</h1>
+    <p>اختار اسمك مرة واحدة، وهيفضل محفوظ على الموبايل ده.</p>
+    <div class="names" id="names"></div>
+  </section>
+
+  <div class="grid" id="app" hidden>
+    <section class="col">
+      <div id="runbox"></div>
+      <div id="startbox"></div>
+    </section>
+    <section class="col">
+      <div class="card" id="monthbox"></div>
+      <div class="card" id="listbox" style="margin-top:14px"></div>
+    </section>
+  </div>
+
+  <p class="fine" id="fine">البيانات متسجلة على الموبايل ده بس، مفيش سيرفر ومفيش حساب.<br>ده حساب شخصي للمتابعة، مش سجل رسمي.</p>
+</main>
+
+<script>
+(function(){
+  'use strict';
+  var KEY='sherif.attendance.v1';
+  var NAMES=['شريف','فتوح','عمار'];
+  var H12=12*60*60*1000;
+  var DIG='٠١٢٣٤٥٦٧٨٩';
+  var S=load();
+  var view=new Date();
+  var pendingDel=null;
+  var tick=null;
+
+  function ar(n){return String(n).replace(/[0-9]/g,function(d){return DIG[+d];});}
+  function ar2(n){n=String(n);while(n.length<2){n='0'+n;}return ar(n);}
+  function load(){
+    try{
+      var r=JSON.parse(localStorage.getItem(KEY)||'{}');
+      return {name:NAMES.indexOf(r.name)>=0?r.name:null, shifts:Array.isArray(r.shifts)?r.shifts:[]};
+    }catch(e){return {name:null,shifts:[]};}
+  }
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+
+  var dFmt=new Intl.DateTimeFormat('ar-EG',{weekday:'long',day:'numeric',month:'long'});
+  var tFmt=new Intl.DateTimeFormat('ar-EG',{hour:'numeric',minute:'2-digit'});
+  var mFmt=new Intl.DateTimeFormat('ar-EG',{month:'long',year:'numeric'});
+  var wFmt=new Intl.DateTimeFormat('ar-EG',{weekday:'long'});
+  function sameDay(x,y){var a=new Date(x),b=new Date(y);return a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate();}
+  function dstr(ts){return dFmt.format(new Date(ts));}
+  function tstr(ts){return tFmt.format(new Date(ts));}
+  function hms(ms){
+    var t=Math.max(0,Math.floor(ms/1000));
+    return ar2(Math.floor(t/3600))+':'+ar2(Math.floor(t%3600/60))+':'+ar2(t%60);
+  }
+  function dur(ms){
+    var m=Math.max(0,Math.round(ms/60000));
+    return ar(Math.floor(m/60))+' س '+ar(m%60)+' د';
+  }
+  function monthStart(d){return new Date(d.getFullYear(),d.getMonth(),1,0,0,0,0).getTime();}
+  function monthEnd(d){return new Date(d.getFullYear(),d.getMonth()+1,1,0,0,0,0).getTime();}
+
+  function mine(){return S.shifts.filter(function(s){return s.name===S.name;});}
+  function running(){
+    for(var i=0;i<S.shifts.length;i++){
+      var s=S.shifts[i];
+      if(s.name===S.name && !s.end){return s;}
+    }
+    return null;
+  }
+  function typeLabel(t){return t==='day'?'نهار':(t==='night'?'ليل':'٢٤ ساعة');}
+  function typeClass(t){return t==='day'?'chip-day':(t==='night'?'chip-night':'chip-24');}
+  function hoursFor(t){return t==='24'?24:12;}
+
+  var SUN='<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#49C4E3" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.1"/><path d="M12 2.7v2.2M12 19.1v2.2M2.7 12h2.2M19.1 12h2.2M5.5 5.5l1.6 1.6M16.9 16.9l1.6 1.6M18.5 5.5l-1.6 1.6M7.1 16.9l-1.6 1.6"/></svg>';
+  var MOON='<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#49C4E3" stroke-width="2" stroke-linejoin="round"><path d="M20.2 14.3A8.3 8.3 0 0 1 9.7 3.8a8.4 8.4 0 1 0 10.5 10.5Z"/></svg>';
+  var TRASH='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7M6.5 7l.8 12.1a1.5 1.5 0 0 0 1.5 1.4h6.4a1.5 1.5 0 0 0 1.5-1.4L17.5 7"/></svg>';
+  var CLOCK='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#49C4E3" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.4V12l3.1 1.9"/></svg>';
+
+  function renderPick(){
+    var box=document.getElementById('names');
+    box.innerHTML=NAMES.map(function(n){
+      return '<button class="namebtn" data-name="'+n+'"><span>'+n+'</span>'+
+        '<span class="ini" aria-hidden="true">'+n.charAt(0)+'</span></button>';
+    }).join('');
+  }
+
+  function renderRun(){
+    var box=document.getElementById('runbox');
+    var r=running();
+    if(!r){
+      box.innerHTML='<div class="starts">'+
+        '<button class="start" data-start="day">'+SUN+'<span class="lbl">نهار</span><span class="sub">يبدأ الشيفت</span></button>'+
+        '<button class="start" data-start="night">'+MOON+'<span class="lbl">ليل</span><span class="sub">يبدأ الشيفت</span></button>'+
+        '<button class="start start24" data-start="24">'+CLOCK+'<span class="lbl">٢٤ ساعة</span><span class="sub">شيفت يوم كامل</span></button>'+
+        '</div>'+
+        '<p class="hint">اضغط على نوع الشيفت أول ما تبدأ، والساعة هتتسجل لوحدها.</p>';
+      document.getElementById('startbox').innerHTML='';
+      return;
+    }
+    var endTs=r.start+hoursFor(r.type)*60*60*1000;
+    box.innerHTML='<div class="run">'+
+      '<div class="run-top"><span class="chip '+typeClass(r.type)+'">'+typeLabel(r.type)+'</span>'+
+      '<span class="live"><span class="dot"></span>شيفت جاري</span></div>'+
+      '<div class="run-time" id="elapsed">'+hms(Date.now()-r.start)+'</div>'+
+      '<div class="run-meta">بدأ '+tstr(r.start)+' · بينتهي المتوقع '+(sameDay(r.start,endTs)?'':wFmt.format(new Date(endTs))+' ')+tstr(endTs)+'</div>'+
+      '<button class="finish" data-finish="1">خلّصت الشيفت</button>'+
+      '</div>';
+    document.getElementById('startbox').innerHTML='';
+  }
+
+  function renderMonth(){
+    var box=document.getElementById('monthbox');
+    var from=monthStart(view), to=monthEnd(view);
+    var list=mine().filter(function(s){return s.start>=from && s.start<to;});
+    var cDay=0,cNight=0,c24=0,total=0,openN=0;
+    list.forEach(function(s){
+      if(s.type==='day'){cDay++;}else if(s.type==='night'){cNight++;}else{c24++;}
+      if(s.end){total+=(s.end-s.start);}else{openN++;}
+    });
+    var now=new Date();
+    var atCurrent=(view.getFullYear()===now.getFullYear() && view.getMonth()===now.getMonth());
+    box.innerHTML=''+
+      '<div class="mhead">'+
+        '<button class="nav" data-m="-1" aria-label="الشهر اللي فات">‹</button>'+
+        '<div class="mtitle">'+mFmt.format(view)+'</div>'+
+        '<button class="nav" data-m="1" aria-label="الشهر اللي جاي"'+(atCurrent?' disabled':'')+'>›</button>'+
+      '</div>'+
+      '<div class="tot"><span class="tot-num">'+dur(total)+'</span><span class="tot-lbl">إجمالي الشهر</span></div>'+
+      '<div class="stats">'+
+        '<div class="stat"><b>'+ar(cDay)+'</b><span>نهار</span></div>'+
+        '<div class="stat"><b>'+ar(cNight)+'</b><span>ليل</span></div>'+
+        '<div class="stat"><b>'+ar(c24)+'</b><span>٢٤ ساعة</span></div>'+
+      '</div>'+
+      (openN?'<p class="note">فيه شيفت لسه مفتوح، ساعاته هتتحسب لما تقفله.</p>':'');
+  }
+
+  function renderList(){
+    var box=document.getElementById('listbox');
+    var from=monthStart(view), to=monthEnd(view);
+    var list=mine().filter(function(s){return s.start>=from && s.start<to;})
+      .sort(function(a,b){return b.start-a.start;});
+    var head='<p class="ltitle">الشيفتات</p>';
+    if(!list.length){
+      box.innerHTML=head+'<p class="empty">مفيش شيفتات متسجلة الشهر ده.</p>';
+      return;
+    }
+    box.innerHTML=head+list.map(function(s){
+      var t=tstr(s.start)+(s.end?' — '+(sameDay(s.start,s.end)?'':wFmt.format(new Date(s.end))+' ')+tstr(s.end):' — لسه مفتوح');
+      var d=s.end?dur(s.end-s.start):'';
+      if(pendingDel===s.id){
+        return '<div class="row"><div class="confirm">'+
+          '<span class="q">تحذف الشيفت ده؟</span>'+
+          '<button class="yes" data-delyes="'+s.id+'">احذف</button>'+
+          '<button class="no" data-delno="1">إلغاء</button>'+
+          '</div></div>';
+      }
+      return '<div class="row">'+
+        '<div class="r-main"><div class="r-date">'+dstr(s.start)+'</div><div class="r-time">'+t+'</div></div>'+
+        '<div class="r-side"><span class="chip '+typeClass(s.type)+'">'+typeLabel(s.type)+'</span>'+
+        (d?'<span class="r-dur">'+d+'</span>':'')+'</div>'+
+        '<button class="del" data-del="'+s.id+'" aria-label="حذف الشيفت">'+TRASH+'</button>'+
+        '</div>';
+    }).join('');
+  }
+
+  function render(){
+    var pick=document.getElementById('pick');
+    var app=document.getElementById('app');
+    var who=document.getElementById('whoBtn');
+    if(!S.name){
+      pick.hidden=false; app.hidden=true; who.hidden=true;
+      renderPick();
+      return;
+    }
+    pick.hidden=true; app.hidden=false; who.hidden=false;
+    who.textContent=S.name+' · تغيير';
+    renderRun(); renderMonth(); renderList();
+    if(tick){clearInterval(tick);tick=null;}
+    if(running()){
+      tick=setInterval(function(){
+        var r=running(); var el=document.getElementById('elapsed');
+        if(r&&el){el.textContent=hms(Date.now()-r.start);}
+      },1000);
+    }
+  }
+
+  function startShift(type){
+    if(running()){return;}
+    S.shifts.push({id:'s'+Date.now().toString(36),name:S.name,type:type,start:Date.now(),end:null});
+    save(); render();
+  }
+  function finishShift(){
+    var r=running(); if(!r){return;}
+    r.end=Date.now(); save(); render();
+  }
+
+  document.addEventListener('click',function(ev){
+    var t=ev.target.closest?ev.target.closest('[data-name],[data-start],[data-finish],[data-del],[data-delyes],[data-delno],[data-m],#whoBtn'):null;
+    if(!t){return;}
+    if(t.id==='whoBtn'){S.name=null;save();pendingDel=null;render();return;}
+    if(t.hasAttribute('data-name')){
+      S.name=t.getAttribute('data-name');save();pendingDel=null;render();return;
+    }
+    if(t.hasAttribute('data-start')){startShift(t.getAttribute('data-start'));return;}
+    if(t.hasAttribute('data-finish')){finishShift();return;}
+    if(t.hasAttribute('data-del')){pendingDel=t.getAttribute('data-del');renderList();return;}
+    if(t.hasAttribute('data-delno')){pendingDel=null;renderList();return;}
+    if(t.hasAttribute('data-delyes')){
+      var id=t.getAttribute('data-delyes');
+      S.shifts=S.shifts.filter(function(s){return s.id!==id;});
+      pendingDel=null;save();render();return;
+    }
+    if(t.hasAttribute('data-m')){
+      var d=parseInt(t.getAttribute('data-m'),10);
+      var next=new Date(view.getFullYear(),view.getMonth()+d,1);
+      var now=new Date();
+      if(next.getFullYear()>now.getFullYear()||(next.getFullYear()===now.getFullYear()&&next.getMonth()>now.getMonth())){return;}
+      view=next;pendingDel=null;renderMonth();renderList();return;
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
