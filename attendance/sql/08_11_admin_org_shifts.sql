@@ -54,15 +54,16 @@ end $f$;
 
 create or replace function admin_reset_password(p_token text, p_student uuid, p_password text)
 returns jsonb language plpgsql security definer set search_path=public, extensions as $f$
-declare v users; pw text;
+declare v users; npw text;
 begin
   v := auth_user(p_token);
   if v.id is null or v.role<>'admin' then return j_err('مش مسموح'); end if;
-  pw := coalesce(nullif(trim(p_password),''),'1234');
-  update users set pw=extensions.crypt(pw,extensions.gen_salt('bf')) where student_id=p_student;
+  npw := coalesce(nullif(trim(p_password),''),
+    'Med-' || translate(encode(extensions.gen_random_bytes(9),'base64'),'+/=',''));
+  update users u set pw = extensions.crypt(npw, extensions.gen_salt('bf')) where u.student_id = p_student;
   if not found then return j_err('الطالب مالوش حساب'); end if;
   delete from sessions where user_id in (select id from users where student_id=p_student);
-  return j_ok(jsonb_build_object('password',pw));
+  return j_ok(jsonb_build_object('password',npw));
 end $f$;
 
 grant execute on function admin_bulk_students(text,text[],int,text) to anon, authenticated;
