@@ -32,7 +32,7 @@ const ICON = {
 const ico = n => { const s = document.createElement("span"); s.style.display = "inline-flex"; s.style.alignItems = "center"; s.innerHTML = ICON[n]; return s; };
 const DOW = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 const DOWS = ["أحد", "اثنين", "ثلاثاء", "أربع", "خميس", "جمعة", "سبت"];
-const SHIFT = { long: "شفت طويل", night: "شفت ليلي", off: "راحة", none: "مفيش شيفت" };
+const SHIFT = { long: "لونج", night: "نايت", off: "راحة", none: "مفيش شيفت" };
 
 const S = { token: localStorage.getItem("att.token") || "", me: null, tab: "", timer: null, headDate: "", headDept: "" };
 
@@ -250,7 +250,7 @@ async function studentView() {
     const dt = new Date(u.date + "T12:00:00");
     days.append(el("div", { class: "d " + (u.shift || "off") + (u.date === t.date ? " today" : "") },
       el("div", { class: "small" }, DOWS[dt.getDay()]), el("b", {}, dt.getDate()),
-      el("div", { class: "small", style: "font-size:10px" }, u.shift === "long" ? "طويل" : u.shift === "night" ? "ليلي" : "راحة")));
+      el("div", { class: "small", style: "font-size:10px" }, u.shift === "long" ? "لونج" : u.shift === "night" ? "نايت" : "راحة")));
   });
 
   const hist = el("div", { class: "card tight" });
@@ -717,7 +717,7 @@ function rosterTab(body, d) {
     el("div", { class: "card" },
       el("div", { style: "font-weight:700;margin-bottom:6px" }, "استيراد الروستر من الإكسيل"),
       el("p", { class: "small muted", style: "margin:0 0 10px" },
-        "ارفع نفس شيت الروستر اللي بتستخدموه: صف فيه أرقام الأيام (١..٣١) وأسماء الطلبة في العمود الأول، والخلايا «ل» للشيفت الطويل و«ن» للشيفت الليلي."),
+        "ارفع نفس شيت الروستر اللي بتستخدموه: صف فيه أرقام الأيام (١..٣١) وأسماء الطلبة في العمود الأول، والخلايا «ل» = لونج و«ن» = نايت."),
       el("div", { class: "row", style: "gap:8px;margin-bottom:8px" }, month, dep),
       el("label", { class: "fld" }, "ملف الشيت"), picker, prev),
     el("div", { class: "card tight" },
@@ -876,10 +876,10 @@ function settingsTab(body, d) {
   dsel.onchange = fillDept; fillDept();
   const deptBlock = el("div", { class: "stack" },
     el("div", { style: "font-weight:700;margin-top:10px" }, "مواعيد الشيفت لكل قسم"),
-    el("div", { class: "small muted" }, "لو القسم مالوش مواعيد خاصة، بياخد المواعيد العامة اللي فوق. الشيفت الليلي اللي بيعدي نص الليل بيتحسب صح لوحده."),
+    el("div", { class: "small muted" }, "لو القسم مالوش مواعيد خاصة، بياخد المواعيد العامة اللي فوق. شفت النايت اللي بيعدي نص الليل بيتحسب صح لوحده."),
     el("label", { class: "fld" }, "القسم"), dsel,
-    el("div", { class: "row", style: "gap:8px" }, el("div", { style: "flex:1" }, el("label", { class: "fld" }, "طويل — من"), dls), el("div", { style: "flex:1" }, el("label", { class: "fld" }, "إلى"), dle)),
-    el("div", { class: "row", style: "gap:8px" }, el("div", { style: "flex:1" }, el("label", { class: "fld" }, "ليلي — من"), dns), el("div", { style: "flex:1" }, el("label", { class: "fld" }, "إلى"), dne)),
+    el("div", { class: "row", style: "gap:8px" }, el("div", { style: "flex:1" }, el("label", { class: "fld" }, "لونج — من"), dls), el("div", { style: "flex:1" }, el("label", { class: "fld" }, "إلى"), dle)),
+    el("div", { class: "row", style: "gap:8px" }, el("div", { style: "flex:1" }, el("label", { class: "fld" }, "نايت — من"), dns), el("div", { style: "flex:1" }, el("label", { class: "fld" }, "إلى"), dne)),
     el("button", {
       class: "btn line", onclick: async () => {
         const next = { ...(st.dept_shifts || {}) };
@@ -907,8 +907,8 @@ function settingsTab(body, d) {
     el("label", { class: "fld" }, "نطاق القبول (متر)"), rad,
     el("div", { style: "height:6px" }),
     el("div", { style: "font-weight:700" }, "مواعيد الشيفتات"),
-    el("div", { class: "row", style: "gap:8px" }, el("div", { style: "flex:1" }, el("label", { class: "fld" }, "طويل — من"), ls), el("div", { style: "flex:1" }, el("label", { class: "fld" }, "إلى"), le)),
-    el("div", { class: "row", style: "gap:8px" }, el("div", { style: "flex:1" }, el("label", { class: "fld" }, "ليلي — من"), ns), el("div", { style: "flex:1" }, el("label", { class: "fld" }, "إلى"), ne)),
+    el("div", { class: "row", style: "gap:8px" }, el("div", { style: "flex:1" }, el("label", { class: "fld" }, "لونج — من"), ls), el("div", { style: "flex:1" }, el("label", { class: "fld" }, "إلى"), le)),
+    el("div", { class: "row", style: "gap:8px" }, el("div", { style: "flex:1" }, el("label", { class: "fld" }, "نايت — من"), ns), el("div", { style: "flex:1" }, el("label", { class: "fld" }, "إلى"), ne)),
     el("label", { class: "fld" }, "سماحية التأخير (دقيقة)"), grace,
     el("button", { class: "btn", onclick: save }, "حفظ الإعدادات")),
     el("div", { class: "card stack" }, deptBlock),
