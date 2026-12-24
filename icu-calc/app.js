@@ -2,7 +2,7 @@
    كل معادلة في التطبيق مأخوذة من مصدر مذكور مع الحاسبة نفسها.
    لا يوجد سيرفر ولا تتبّع؛ كل شيء يعمل على الجهاز. */
 
-const VER = '1.2';
+const VER = '1.3';
 const $ = s => document.querySelector(s);
 
 /* ---------- helpers ---------- */
@@ -958,12 +958,12 @@ function resultHTML(c, r) {
   const chip = r.chip ? `<div class="chip">${esc(r.chip)}</div>` : '';
   const warn = r.warn ? `<div class="banner warn" style="margin:10px 0 0;font-size:13px">${esc(r.warn)}</div>` : '';
   const lines = (r.lines || []).filter(Boolean).map(l => `<li>${esc(l)}</li>`).join('');
+  const more = (lines || warn) ? `<details class="more"><summary>تفاصيل</summary>${lines ? `<ul class="lines">${lines}</ul>` : ''}${warn}</details>` : '';
   return `<div class="result">
     ${chip}
     <div class="big t-${r.tone || 'neutral'}"><span class="v">${esc(r.val)}</span><span class="un">${esc(r.unit || '')}</span></div>
     <div class="mean t-${r.tone || 'neutral'}">${esc(r.mean || '')}</div>
-    ${lines ? `<ul class="lines">${lines}</ul>` : ''}
-    ${warn}
+    ${more}
     ${srcHTML(c)}
   </div>`;
 }

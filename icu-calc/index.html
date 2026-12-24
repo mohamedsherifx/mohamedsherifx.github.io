@@ -86,7 +86,12 @@
   .inp .u{font-size:13px; color:var(--muted); padding-inline-end:14px; white-space:nowrap}
   .inp input:focus, .inp select:focus{outline:2px solid var(--sky); outline-offset:-2px}
   .inp input::placeholder{color:var(--muted); opacity:.42; font-weight:500; font-size:19px}
-  body.calc-fixed main{padding-bottom:360px}
+  body.calc-fixed main{padding-bottom:300px}
+  .more{margin-top:6px}
+  .more summary{cursor:pointer; font-size:13px; color:var(--link); list-style:none; padding:4px 0}
+  .more summary::-webkit-details-marker{display:none}
+  .more summary::before{content:"▾ "; font-size:11px}
+  .more[open] summary::before{content:"▴ "}
   .inp input,.inp select{scroll-margin-bottom:330px}
   body.calc-fixed .result{position:fixed; inset-inline:12px; bottom:calc(12px + env(safe-area-inset-bottom));
     max-width:696px; margin-inline:auto; z-index:15; box-shadow:0 -6px 24px rgba(10,25,50,.20); max-height:56vh; overflow-y:auto}
@@ -141,6 +146,6 @@
 <header id="hdr"></header>
 <main id="app"></main>
 <footer id="ftr">حاسبات العناية · أدوات مساعدة على سرير المريض · الأرقام المرجعية تختلف بين المعامل، راجع معمل وحدتك<br>النسخة <span id="ver">1.0</span></footer>
-<script src="app.js?v=1.2"></script>
+<script src="app.js?v=1.3"></script>
 </body>
 </html>
