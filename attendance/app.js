@@ -302,12 +302,8 @@ function enrolSheet(d) {
       try { await ensureEnrolled(); closeSheet(); render(); } catch (e) { if (!isSessionErr(e.message)) toast(friendly(e), 1); ev.currentTarget.disabled = false; }
     }
   }, "فعّل البصمة على الجهاز ده"));
-  if (d.enrolled) box.append(el("button", {
-    class: "btn danger", onclick: async () => {
-      if (!confirm("تحذف البصمة المسجلة؟ هتحتاج تفعّلها تاني.")) return;
-      await call("wa_forget"); closeSheet(); render();
-    }
-  }, "احذف البصمة من الحساب"));
+  if (d.enrolled) box.append(el("div", { class: "small muted" },
+    "البصمة مربوطة بالجهاز ده ومش ممكن تحذفها أو تغيّرها من حسابك. لو غيّرت الموبايل، كلّم إدارة التمريض وهي اللي تصفّرها لك."));
   box.append(el("div", { class: "small muted" }, "على الآيفون: لازم تفتح الصفحة من Safari أو Chrome وتسجل البصمة/الوش من إعدادات الجهاز الأول."));
   return box;
 }
@@ -445,6 +441,13 @@ function headSheet(r, d) {
       catch (e) { toast(e.message, 1); }
     }
   }, "اعتمد الحضور يدوي"));
+  if (r.enrolled) box.append(el("button", {
+    class: "btn line", onclick: async () => {
+      if (!confirm("هيتشال جهاز " + r.name + " من حسابه، ويسجّل البصمة من جديد على الموبايل الجديد. تكمل؟")) return;
+      try { await call("admin_reset_credential", { p_student: r.student_id }); toast("اتصفّر جهاز " + r.name); closeSheet(); render(); }
+      catch (e) { toast(e.message, 1); }
+    }
+  }, "صفّر بصمة الطالب (موبايل جديد)"));
   box.append(el("button", {
     class: "btn danger", onclick: async () => {
       if (!confirm("تسجله غايب؟")) return;
@@ -633,7 +636,9 @@ function studentsTab(body, d) {
   const list = el("div", { class: "card tight" });
   (d.students || []).forEach(s => list.append(el("div", { class: "item", onclick: () => studentSheet(s, d) },
     el("span", { class: "dot " + (s.enrolled ? "ok" : "") }),
-    el("div", { class: "nm" }, el("b", {}, s.name), el("span", {}, (s.code || "") + " · " + (s.department || "") + " · " + (s.username || ""))),
+    el("div", { class: "nm" }, el("b", {}, s.name),
+      el("span", {}, (s.code || "") + " · " + (s.department || "") + " · " + (s.username || "")),
+      s.last_reset_at ? el("span", { style: "color:#b45309" }, "آخر تصفير للبصمة: " + fmtDate(s.last_reset_at.slice(0, 10)) + " · " + (s.last_reset_by || "")) : null),
     el("span", { class: "chip " + (s.enrolled ? "ok" : "") }, s.enrolled ? "بصمة ✓" : "لسه"))));
   body.replaceChildren(
     el("div", { class: "row between", style: "margin:4px 4px 10px" },
@@ -641,7 +646,22 @@ function studentsTab(body, d) {
       el("div", { class: "row", style: "gap:6px" },
         el("button", { class: "btn sm line", onclick: () => bulkSheet(d) }, "دفعة"),
         el("button", { class: "btn sm", onclick: () => studentSheet(null, d) }, "＋ طالب"))),
-    list);
+    list,
+    el("div", { class: "small muted", style: "margin:10px 4px 4px" }, "البصمة بتتقفل على أول جهاز يسجل بيها. تصفيرها من هنا بس، وبيتسجل مين صفّرها وامتى."),
+    auditCard(d));
+}
+
+function auditCard(d) {
+  const rows = (d.audit || []).filter(x => x.action === "credential_reset").slice(0, 15);
+  const card = el("div", { class: "card tight" },
+    el("div", { style: "font-weight:700;margin-bottom:6px" }, "سجل تصفير البصمات"));
+  if (!rows.length) card.append(el("div", { class: "small muted" }, "مفيش تصفير لسه."));
+  rows.forEach(x => card.append(el("div", { class: "item" },
+    el("span", { class: "dot warn" }),
+    el("div", { class: "nm" }, el("b", {}, x.student || "—"),
+      el("span", {}, "بواسطة " + (x.actor || "—") + " (" + (x.role === "head" ? "رئيس التمريض" : "الإدارة") + ")")),
+    el("span", { class: "small muted" }, new Date(x.at).toLocaleString("en-GB", { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })))));
+  return card;
 }
 
 function bulkSheet(d) {
@@ -703,6 +723,15 @@ function studentSheet(s, d) {
         } catch (e) { toast(e.message, 1); }
       }
     }, "حفظ"),
+    s && s.enrolled ? el("button", {
+      class: "btn line", onclick: async () => {
+        if (!confirm("هيتشال جهاز " + s.name + " من حسابه، ويسجّل البصمة من جديد على الموبايل الجديد. تكمل؟")) return;
+        try { await call("admin_reset_credential", { p_student: s.id }); toast("اتصفّر جهاز " + s.name); closeSheet(); render(); }
+        catch (e) { toast(e.message, 1); }
+      }
+    }, "صفّر البصمة (موبايل جديد)") : null,
+    s && s.last_reset_at ? el("div", { class: "small muted" },
+      "آخر تصفير للبصمة: " + new Date(s.last_reset_at).toLocaleString("en-GB", { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " · " + (s.last_reset_by || "")) : null,
     s ? el("button", {
       class: "btn line", onclick: async () => {
         if (!confirm("تصفّر كلمة مرور " + s.name + " وتخرجه من أي جهاز؟")) return;
