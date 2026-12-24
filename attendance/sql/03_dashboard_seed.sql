@@ -52,111 +52,76 @@ end $f$;
 
 create or replace function seed_demo(p_token text) returns jsonb
 language plpgsql security definer set search_path=public, extensions as $f$
-declare v users; names text[]; unames text[]; i int:=0; sid uuid; dep int;
-  deps text[]:=array['العناية المركزة','الاستقبال والطوارئ','الباطنة','الجراحة'];
-  day date; m0 date; first_id uuid;
+declare v users; m0 date; day date; i int; sid uuid; dep int; sh text; h int; b record;
+  names text[] := array['محمد شريف','حسن أبوغنام','هشام غالي','محمد الجمل','هيثم سعد'];
+  deps  text[] := array['العناية المركزة','الاستقبال','الجراحة','الباطنة','الأطفال'];
 begin
   v := auth_user(p_token);
-  if v.id is null or v.role<>'admin' then return j_err('مش مسموح'); end if;
-  delete from attendance where true; delete from roster where true; delete from credentials where true;
-  delete from challenges where true; delete from sessions where user_id<>v.id;
-  delete from users where (role='student' or (role='head' and username<>'head')) and true;
+  if v.id is null or v.role <> 'admin' then return j_err('مش مسموح'); end if;
+  delete from attendance where true;
+  delete from roster where true;
+  delete from credentials where true;
+  delete from sessions where user_id <> v.id;
+  delete from users where role = 'student';
   delete from students where true;
-  delete from departments where name <> all(deps) and true;
-  insert into departments(name,sort) select x.n, x.o from unnest(deps) with ordinality x(n,o) on conflict (name) do nothing;
+
   insert into users(username,pw,role,name,department_id) values
-    ('head',extensions.crypt('demo1234',extensions.gen_salt('bf')),'head','أ. هدى عبد الرحمن',null)
-  on conflict (username) do update set pw=excluded.pw, name=excluded.name, department_id=null;
-  names := array['أحمد سامي','سارة عبد الله','مصطفى كامل','نور الهدى فتحي','محمود عزت','هدى رمضان','كريم الشاذلي','منة الله سيد','عمر فاروق','آية مصطفى','يوسف حمدي','دينا عادل','حسن صلاح','سلمى منير','طارق عبد العزيز','مي إبراهيم','رامي شوقي','إسراء جمال'];
-  unames := array['ahmed','sara','mostafa','nour','mahmoud','hoda','karim','menna','omar','aya','youssef','dina','hassan','salma','tarek','mai','ramy','esraa'];
+    ('head',extensions.crypt('demo1234',extensions.gen_salt('bf')),'head','أ. هدى عبد الرحمن',(select id from departments where name='العناية المركزة')),
+    ('admin',extensions.crypt('demo1234',extensions.gen_salt('bf')),'admin','إدارة التمريض',null)
+  on conflict (username) do update set pw=excluded.pw, name=excluded.name;
+
   for i in 1..array_length(names,1) loop
-    dep := (select id from departments order by sort offset ((i-1)%4) limit 1);
-    insert into students(name,code,department_id) values (names[i], 'N-'||lpad(i::text,3,'0'), dep) returning id into sid;
-    if i=1 then first_id := sid; end if;
+    select id into dep from departments where name = deps[i];
+    if dep is null then select id into dep from departments order by sort limit 1; end if;
+    insert into students(name,code,department_id) values (names[i],'N-'||lpad(i::text,3,'0'),dep) returning id into sid;
     insert into users(username,pw,role,name,student_id,department_id)
-      values (unames[i], extensions.crypt('demo1234',extensions.gen_salt('bf')),'student',names[i],sid,dep);
+      values ('n'||lpad(i::text,3,'0'), extensions.crypt('1234',extensions.gen_salt('bf')),'student',names[i],sid,dep);
   end loop;
+
   m0 := date_trunc('month',cairo_today())::date;
   for day in select generate_series(m0, (m0 + interval '2 month')::date - 1, interval '1 day')::date loop
-    for sid in select id from students loop
-      if abs(hashtext(sid::text || day::text)) % 10 < 8 then
-        insert into roster(student_id,work_date,shift,department_id)
-        select sid, day, case when abs(hashtext(sid::text||day::text))%3=0 then 'night' else 'long' end,
-               s.department_id from students s where s.id=sid
-        on conflict (student_id,work_date) do nothing;
-      end if;
+    if extract(dow from day) = 5 then continue; end if;
+    for i in 1..array_length(names,1) loop
+      select id into sid from students where code = 'N-'||lpad(i::text,3,'0');
+      sh := case when extract(day from day)::int % 3 = 0 then 'night' else 'long' end;
+      insert into roster(student_id,work_date,shift,department_id)
+        select sid, day, sh, s.department_id from students s where s.id = sid
+        on conflict (student_id,work_date) do update set shift=excluded.shift, department_id=excluded.department_id;
     end loop;
   end loop;
-  -- first demo student always on a night shift today, so check-in can be tried live
-  -- the first demo student always has a shift running right now, so check-in can be tried immediately
-  insert into roster(student_id,work_date,shift,department_id)
-  select first_id,
-    case when extract(hour from (now() at time zone 'Africa/Cairo')) between 0 and 7 then cairo_today()-1 else cairo_today() end,
-    case when extract(hour from (now() at time zone 'Africa/Cairo')) between 8 and 19 then 'long' else 'night' end,
-    department_id
-  from students where id=first_id
-  on conflict (student_id,work_date) do update set shift=excluded.shift;
-  -- realistic history for this month
-  insert into attendance(student_id,work_date,shift,check_in_at,check_out_at,in_distance,status,flags,source,cred_id)
-  select r.student_id, r.work_date, r.shift,
-    case when h%13=0 then null else c.base_in + make_interval(mins => (h%45)::int) end,
-    case when h%13=0 then null
-         when c.base_out + make_interval(mins => (h%25)::int) > now() then null
-         else c.base_out + make_interval(mins => (h%25)::int) end,
-    25 + (h%110),
-    case when h%13=0 then 'absent' when h%9=0 then 'late' when h%17=0 then 'flagged' else 'present' end,
-    case when h%17=0 then '["outside_geofence"]'::jsonb when h%9=0 then '["late"]'::jsonb else '[]'::jsonb end,
-    'webauthn','demo-cred'
-  from roster r
-  cross join lateral (
-    select abs(hashtext(r.student_id::text || r.work_date::text)) h,
-      case when r.shift='long' then (r.work_date + time '08:00') at time zone 'Africa/Cairo'
-           else (r.work_date + time '20:00') at time zone 'Africa/Cairo' end base_in,
-      case when r.shift='long' then (r.work_date + time '20:00') at time zone 'Africa/Cairo'
-           else ((r.work_date + 1) + time '08:00') at time zone 'Africa/Cairo' end base_out
-  ) c
-  where r.shift<>'off' and r.work_date < cairo_today()
-    and date_trunc('month',r.work_date)=date_trunc('month',cairo_today())
-  on conflict (student_id,work_date,shift) do nothing;
-  -- today: day shifts finished, night shifts on the floor now
-  insert into attendance(student_id,work_date,shift,check_in_at,check_out_at,in_distance,status,flags,source,cred_id)
-  select r.student_id, r.work_date, r.shift,
-    c.base_in + make_interval(mins => (h%35)::int),
-    case when r.shift='long' then c.base_out + make_interval(mins => (h%20)::int) else null end,
-    30 + (h%90),
-    case when h%11=0 then 'flagged' else 'present' end,
-    case when h%11=0 then '["outside_geofence"]'::jsonb else '[]'::jsonb end,
-    'webauthn','demo-cred'
-  from roster r
-  cross join lateral (
-    select abs(hashtext(r.student_id::text || r.work_date::text || 'x')) h,
-      case when r.shift='long' then (r.work_date + time '08:00') at time zone 'Africa/Cairo'
-           else (r.work_date + time '20:00') at time zone 'Africa/Cairo' end base_in,
-      case when r.shift='long' then (r.work_date + time '20:00') at time zone 'Africa/Cairo'
-           else ((r.work_date + 1) + time '08:00') at time zone 'Africa/Cairo' end base_out
-  ) c
-  where r.work_date=cairo_today() and r.shift<>'off' and r.student_id<>first_id
-    and c.base_in <= now()
-    and abs(hashtext(r.student_id::text))%5 <> 0
-  on conflict (student_id,work_date,shift) do nothing;
-  -- the first demo student starts with no attendance on the running shift, so the fingerprint can be tried live
-  delete from attendance where student_id=first_id and work_date >= cairo_today()-1;
+
+  -- make sure a shift is running right now, with nothing recorded, so the fingerprint can be tried
+  for i in 1..array_length(names,1) loop
+    select id into sid from students where code = 'N-'||lpad(i::text,3,'0');
+    insert into roster(student_id,work_date,shift,department_id)
+      select sid, cairo_today()-1, 'night', s.department_id from students s where s.id = sid
+      on conflict (student_id,work_date) do update set shift='night';
+    insert into roster(student_id,work_date,shift,department_id)
+      select sid, cairo_today(), 'long', s.department_id from students s where s.id = sid
+      on conflict (student_id,work_date) do update set shift='long';
+  end loop;
+
+  -- demo attendance for earlier days this month (today's live shift stays empty)
+  for day in select generate_series(m0, cairo_today()-2, interval '1 day')::date loop
+    if extract(dow from day) = 5 then continue; end if;
+    for i in 1..array_length(names,1) loop
+      select id into sid from students where code = 'N-'||lpad(i::text,3,'0');
+      sh := case when extract(day from day)::int % 3 = 0 then 'night' else 'long' end;
+      h := abs(hashtext(sid::text || day::text)) % 100;
+      select * into b from _shift_bounds(sh, day, (select department_id from students where id = sid));
+      insert into attendance(student_id,work_date,shift,status,flags,source,check_in_at)
+      values (sid, day, sh,
+        case when h < 78 then 'present' when h < 92 then 'late' else 'absent' end,
+        jsonb_build_array('تجريبي'), 'demo',
+        case when h < 92 then b.starts + (case when h < 78 then (h % 25) else (35 + h % 40) end) * interval '1 minute' else null end)
+      on conflict (student_id,work_date,shift) do nothing;
+    end loop;
+  end loop;
+
   insert into settings(key,value) values ('demo','{"on":true}') on conflict (key) do update set value=excluded.value;
-  return j_ok(jsonb_build_object('students',(select count(*) from students),'roster',(select count(*) from roster),
-    'attendance',(select count(*) from attendance)));
+  return j_ok(jsonb_build_object('students',array_length(names,1),'demo',true));
 end $f$;
 
--- keep the unverified write paths closed (04 revokes these; re-stated here because this file is applied last)
-revoke execute on function check_in(text,text,text,text,double precision,double precision,double precision) from anon, authenticated, public;
-revoke execute on function check_out(text,text,text,text,double precision,double precision,double precision) from anon, authenticated, public;
-revoke execute on function _verify_assertion(text,text,text,text,text) from anon, authenticated, public;
-revoke execute on function wa_enroll(text,text,text) from anon, authenticated, public;
-revoke execute on function svc_save_credential(uuid,text,text,bigint,text,text) from anon, authenticated, public;
-revoke execute on function svc_touch_credential(text,bigint) from anon, authenticated, public;
-revoke execute on function svc_record_attendance(uuid,text,text,double precision,double precision,double precision) from anon, authenticated, public;
-grant execute on function svc_save_credential(uuid,text,text,bigint,text,text) to service_role;
-grant execute on function svc_touch_credential(text,bigint) to service_role;
-grant execute on function svc_record_attendance(uuid,text,text,double precision,double precision,double precision) to service_role;
 create or replace function demo_clear(p_token text) returns jsonb
 language plpgsql security definer set search_path=public, extensions as $f$
 declare v users;
