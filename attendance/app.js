@@ -296,7 +296,7 @@ function enrolSheet(d) {
   const box = el("div", { class: "stack" });
   box.append(el("p", { class: "small muted", style: "margin:0" },
     "البصمة بتتربط بالجهاز ده مرة واحدة. بعد كده كل تسجيل حضور بيتأكد ببصمة الموبايل نفسها، ومحدش يقدر يسجل من موبايل تاني."));
-  box.append(el("button", {
+  if (!d.enrolled) box.append(el("button", {
     class: "btn", onclick: async ev => {
       ev.currentTarget.disabled = true;
       try { await ensureEnrolled(); closeSheet(); render(); } catch (e) { if (!isSessionErr(e.message)) toast(friendly(e), 1); ev.currentTarget.disabled = false; }
