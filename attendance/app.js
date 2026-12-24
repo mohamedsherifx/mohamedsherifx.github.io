@@ -676,9 +676,6 @@ function render() {
 
 (async function init() {
   if (location.hash === "#demo") { /* noop */ }
-  const st = document.createElement("style");
-  st.textContent = "body.printing #app{display:none!important}body.printing #printarea{display:block}@media print{#printarea{display:block}}";
-  document.head.append(st);
   if (S.token) {
     try { S.me = await call("app_me"); } catch { S.token = ""; localStorage.removeItem("att.token"); }
   }
