@@ -96,11 +96,13 @@ CALCS.push({
   run(v) {
     if (!all(v, ['pao2', 'fio2']) || N(v.fio2) <= 0) return null;
     const x = N(v.pao2) / (N(v.fio2) / 100);
-    let tone = 'ok', mean = 'أعلى من ٣٠٠ — أكسجة مقبولة.';
-    if (x <= 100) { tone = 'bad'; mean = 'شديد (≤١٠٠) — ARDS شديد حسب Berlin.'; }
-    else if (x <= 200) { tone = 'bad'; mean = 'متوسط (١٠١–٢٠٠) — ARDS متوسط.'; }
-    else if (x <= 300) { tone = 'warn'; mean = 'خفيف (٢٠١–٣٠٠) — ARDS خفيف.'; }
-    return { tone, val: r0(x), unit: 'mmHg', mean, lines: ['Berlin: خفيف ٢٠١–٣٠٠ · متوسط ١٠١–٢٠٠ · شديد ≤١٠٠', 'التصنيف بيفترض PEEP ≥ ٥ وتغيرات ثنائية على الأشعة'] };
+    let tone = 'ok', mean = 'أعلى من ٣٠٠ — نطاق أكسجة مقبول، ومش داخل نطاقات ARDS.';
+    if (x <= 100) { tone = 'bad'; mean = 'نطاق أكسجة شديد (≤١٠٠) — لو الحالة ARDS يبقى ARDS شديد.'; }
+    else if (x <= 200) { tone = 'bad'; mean = 'نطاق أكسجة متوسط (١٠١–٢٠٠) — لو الحالة ARDS يبقى ARDS متوسط.'; }
+    else if (x <= 300) { tone = 'warn'; mean = 'نطاق أكسجة خفيف (٢٠١–٣٠٠) — لو الحالة ARDS يبقى ARDS خفيف.'; }
+    return { tone, val: r0(x), unit: 'mmHg', mean,
+      lines: ['الرقم لوحده مش تشخيص: Berlin كمان بيطلب بداية خلال أسبوع، ارتشاح ثنائي على الأشعة مش متفسر بـeffusion أو collapse أو nodule، وأصل مش قلبي بحت، وPEEP ≥ ٥',
+              'النطاقات: خفيف ٢٠١–٣٠٠ · متوسط ١٠١–٢٠٠ · شديد ≤١٠٠'] };
   }
 });
 
@@ -963,8 +965,6 @@ function renderHome() {
   app.innerHTML = `
     ${favList.length ? `<div class="sectitle">المفضلة</div>${favList.map(rowHTML).join('')}` : ''}
     ${lastCalc && !favList.some(c => c.id === lastCalc.id) ? `<div class="sectitle">آخر حاسبة</div>${rowHTML(lastCalc)}` : ''}
-    <div class="sectitle">الكتاب</div>
-    <a class="row" href="book/"><div><div class="rt">📖 الكتاب — The ICU Book</div><div class="rs">قارئ PDF · بحث بالموضوع · فهرس فصول · وضع ليلي</div></div><span class="chev">›</span></a>
     <div class="sectitle">الأقسام</div>
     <div class="grid" id="tiles">
       ${GROUPS.map(g => {
