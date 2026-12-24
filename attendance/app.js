@@ -184,7 +184,7 @@ async function studentView() {
             statusChip ? el("span", { class: "chip " + statusChip[0] }, statusChip[1]) : null,
             t.in_distance ? el("span", { class: "chip" }, "المسافة " + t.in_distance + " م") : null,
             (t.flags || []).includes("outside_geofence") ? el("span", { class: "chip bad" }, "بره نطاق المستشفى") : null,
-            (t.flags || []).includes("late") ? el("span", { class: "chip warn" }, "متأخر") : null),
+            (t.flags || []).includes("low_gps_accuracy") ? el("span", { class: "chip warn" }, "دقة موقع ضعيفة") : null),
           t.check_out_at ? null : el("div", { style: "height:12px" }),
           t.check_out_at ? null : el("button", { class: "btn line", onclick: ev => doMark("check_out", ev.currentTarget) }, "تسجيل الانصراف"))
       : el("button", { class: "btn sky", onclick: ev => doMark("check_in", ev.currentTarget) },
@@ -208,7 +208,7 @@ async function studentView() {
     const st = { present: ["ok", "حاضر"], late: ["warn", "متأخر"], flagged: ["bad", "مراجعة"], absent: ["bad", "غايب"] }[h.status] || ["", h.status];
     hist.append(el("div", { class: "item" },
       el("span", { class: "dot " + st[0] }),
-      el("div", { class: "nm" }, el("b", {}, fmtDate(h.date)), el("span", {}, (SHIFT[h.shift] || "") + " · " + h.in + (h.out !== "—" ? " → " + h.out : ""))),
+      el("div", { class: "nm" }, el("b", {}, fmtDate(h.date)), el("span", {}, (SHIFT[h.shift] || "") + " · دخول " + (h.in || "—") + (h.out ? " · انصراف " + h.out : ""))),
       el("span", { class: "chip " + st[0] }, st[1])));
   });
 
@@ -307,7 +307,11 @@ async function headView() {
       el("span", { class: "dot " + st[0] }),
       el("div", { class: "nm" },
         el("b", {}, r.name),
-        el("span", {}, (r.department || "") + " · " + (SHIFT[r.shift] || "") + (r.in && r.in !== "—" ? " · دخل " + r.in : "") + (r.out && r.out !== "—" ? " · خرج " + r.out : ""))),
+        el("div", { class: "row small muted", style: "gap:5px;flex-wrap:wrap;margin-top:2px" },
+          el("span", {}, (r.department || "") + " · " + (SHIFT[r.shift] || "")),
+          r.in ? el("span", { class: "chip", style: "font-size:10.5px;padding:1px 7px" }, "دخول ", el("bdi", { dir: "ltr" }, r.in)) : null,
+          r.out ? el("span", { class: "chip", style: "font-size:10.5px;padding:1px 7px" }, "انصراف ", el("bdi", { dir: "ltr" }, r.out)) : null,
+          r.minutes_late > 0 && r.in ? el("span", { class: "chip warn", style: "font-size:10.5px;padding:1px 7px" }, "+" + r.minutes_late + " د") : null)),
       el("span", { class: "chip " + st[0] }, st[1]),
       r.in_now ? el("span", { class: "chip sky" }, "داخل") : null));
   });
