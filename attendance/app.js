@@ -37,6 +37,16 @@ const SHIFT = { long: "لونج", night: "نايت", off: "راحة", none: "م�
 const S = { token: localStorage.getItem("att.token") || "", me: null, tab: "", timer: null, headDate: "", headDept: "" };
 
 /* ---------- api ---------- */
+function sessionLost() {
+  if (!S.token) return;
+  S.token = ""; S.me = null;
+  localStorage.removeItem("att.token");
+  try { closeSheet(); } catch (e) {}
+  render();
+  toast("الجلسة انتهت، سجّل الدخول تاني", 1);
+}
+const isSessionErr = m => /الجلسة انتهت/.test(m || "");
+
 async function rpc(fn, params = {}) {
   const r = await fetch(`${CFG.url}/rest/v1/rpc/${fn}`, {
     method: "POST",
@@ -46,7 +56,7 @@ async function rpc(fn, params = {}) {
   let j;
   try { j = await r.json(); } catch { throw new Error("مشكلة في الاتصال بالسيرفر"); }
   if (!r.ok) throw new Error(j.message || j.error || "خطأ في السيرفر");
-  if (j && j.ok === false) throw new Error(j.error || "حصلت مشكلة");
+  if (j && j.ok === false) { if (isSessionErr(j.error)) sessionLost(); throw new Error(j.error || "حصلت مشكلة"); }
   return j;
 }
 const call = (fn, extra = {}) => rpc(fn, { p_token: S.token, ...extra });
@@ -61,7 +71,10 @@ async function fn(body) {
   });
   let j;
   try { j = await r.json(); } catch { throw new Error("مشكلة في الاتصال بالسيرفر"); }
-  if (!j || j.ok === false) throw new Error((j && j.error) || "فشل التحقق من البصمة");
+  if (!j || j.ok === false) {
+    if (isSessionErr(j && j.error)) sessionLost();
+    throw new Error((j && j.error) || "فشل التحقق من البصمة");
+  }
   return j;
 }
 const credJSON = c => ({
@@ -286,7 +299,7 @@ function enrolSheet(d) {
   box.append(el("button", {
     class: "btn", onclick: async ev => {
       ev.currentTarget.disabled = true;
-      try { await ensureEnrolled(); closeSheet(); render(); } catch (e) { toast(friendly(e), 1); ev.currentTarget.disabled = false; }
+      try { await ensureEnrolled(); closeSheet(); render(); } catch (e) { if (!isSessionErr(e.message)) toast(friendly(e), 1); ev.currentTarget.disabled = false; }
     }
   }, "فعّل البصمة على الجهاز ده"));
   if (d.enrolled) box.append(el("button", {
@@ -332,7 +345,7 @@ async function doMark(kind, btn, qr) {
     await render();
   } catch (e) {
     if (e.message === "__ENROLL__") { toast("لازم تفعّل البصمة الأول"); sheet("البصمة والجهاز", enrolSheet({ enrolled: false })); }
-    else toast(friendly(e), 1);
+    else if (!isSessionErr(e.message)) toast(friendly(e), 1);
   } finally { if (btn && btn.tagName === "BUTTON") { btn.disabled = false; btn.textContent = old; } }
 }
 
