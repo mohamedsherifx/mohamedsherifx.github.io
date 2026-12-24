@@ -2,7 +2,7 @@
    كل معادلة في التطبيق مأخوذة من مصدر مذكور مع الحاسبة نفسها.
    لا يوجد سيرفر ولا تتبّع؛ كل شيء يعمل على الجهاز. */
 
-const VER = '1.3';
+const VER = '1.4';
 const $ = s => document.querySelector(s);
 
 /* ---------- helpers ---------- */
@@ -462,7 +462,10 @@ CALCS.push({
     let tone = 'ok', mean = 'داخل المدى ١٣٥–١٤٥.';
     if (x < 135) { tone = 'warn'; mean = 'منخفض بعد التصحيح — الصوديوم الحقيقي أقل من المقروء.'; }
     else if (x > 145) { tone = 'bad'; mean = 'مرتفع بعد التصحيح — فرط صوديوم حقيقي، خد بالك من سرعة التصحيح.'; }
-    return { tone, val: r0(x), unit: 'mmol/L', mean, lines: ['معامل Katz ٠.٠١٦ · في مراجع بتستخدم ٠.٠٢٤ (Hillier) — الفرق بسيط'] };
+    let warn = '';
+    if (x > 145) warn = 'نزول الصوديوم مش أكتر من ١٠ mmol/L في ٢٤ ساعة (وفي مراجع ١٢) — التصحيح السريع بيعمل وذمة دماغية.';
+    else if (x < 130) warn = 'الرفع مش أكتر من ١٠ mmol/L في أول ٢٤ ساعة و٨ بعدها — التصحيح السريع بيعمل osmotic demyelination.';
+    return { tone, val: r0(x), unit: 'mmol/L', mean, warn, lines: ['معامل Katz ٠.٠١٦ · في مراجع بتستخدم ٠.٠٢٤ (Hillier) — الفرق بسيط'] };
   }
 });
 
@@ -477,7 +480,8 @@ CALCS.push({
     const x = k * N(v.wt) * (N(v.na) / 140 - 1);
     if (x <= 0) return { tone: 'ok', val: '0', unit: 'L', mean: 'مفيش عجز ماء لو الصوديوم طبيعي أو أقل.', lines: [] };
     return { tone: 'warn', val: r1(x), unit: 'L', mean: 'التصحيح على ٤٨ ساعة، ونزول الصوديوم مش أكتر من ١٠ mmol/L في ٢٤ ساعة.',
-      lines: ['k = ٠.٦ ذكر / ٠.٥ أنثى (وفي مراجع ٠.٥/٠.٤)', 'التصحيح السريع بيسبب وذمة دماغية'] };
+      warn: 'حد النزول الآمن: ١٠ mmol/L في ٢٤ ساعة (AAFP ٢٠٢٣) — أسرع من كده = وذمة دماغية.',
+      lines: ['k = ٠.٦ ذكر / ٠.٥ أنثى (وفي مراجع ٠.٥/٠.٤)'] };
   }
 });
 
@@ -559,7 +563,8 @@ CALCS.push({
     const mid = hb + u, lo = hb + 0.7 * u, hi = hb + 1.3 * u;
     let tone = 'neutral', mean = `المتوقع ${r1(lo)}–${r1(hi)} g/dL (المتوسط ${r1(mid)}).`;
     if (mid > 10) { tone = 'warn'; mean += ' فوق ١٠ g/dL — راجع الداعي للنقل.'; }
-    return { tone, val: r1(mid), unit: 'g/dL', mean, lines: ['الزيادة أقل في الأوزان الكبيرة وفي النزف المستمر', 'افحص Hb بعد ١٢–٢٤ ساعة'] };
+    return { tone, val: r1(mid), unit: 'g/dL', mean, warn: mid > 10 ? 'فوق ١٠ g/dL — راجع الداعي للنقل قبل ما تنقل.' : '',
+      lines: ['الزيادة أقل في الأوزان الكبيرة وفي النزف المستمر', 'افحص Hb بعد ١٢–٢٤ ساعة'] };
   }
 });
 
@@ -828,6 +833,62 @@ CALCS.push({
   }
 });
 
+
+/* ===== 9. drips additions (v1.4) ===== */
+CALCS.push({
+  id: 'gtt', g: 'drips', t: 'Drip rate — gtt/min', e: 'من غير مضخة', s: 'gtt/min = الحجم × drop factor ÷ (الوقت بالدقايق)',
+  inp: [{ k: 'vol', l: 'حجم المحلول', u: 'mL', ph: '500' }, { k: 'hrs', l: 'الوقت', u: 'ساعة', ph: '6' },
+        { k: 'df', l: 'Drop factor', type: 'sel', def: '20', opts: [['10', '10 gtt/mL — macro'], ['15', '15 gtt/mL'], ['20', '20 gtt/mL'], ['60', '60 gtt/mL — micro']] }],
+  src: [{ t: 'Nursing Skills — IV infusions (NCBI)', u: 'https://www.ncbi.nlm.nih.gov/books/NBK593207/' },
+        { t: 'StatPearls — Dose Calculation', u: 'https://www.ncbi.nlm.nih.gov/books/NBK430836/' }],
+  run(v) {
+    if (!all(v, ['vol', 'hrs']) || N(v.hrs) <= 0) return null;
+    const gtt = N(v.vol) * N(v.df) / (N(v.hrs) * 60);
+    const mlhr = N(v.vol) / N(v.hrs);
+    return { tone: 'neutral', val: r0(gtt), unit: 'gtt/min',
+      mean: `${r0(gtt)} نقطة في الدقيقة — يعني ${r0(mlhr)} مل/ساعة.`,
+      lines: ['Drop factor من العلبة: ١٠/١٥/٢٠ للـmacro و٦٠ للـmicro', 'لو في مضخة استخدم مل/ساعة مش النقط'] };
+  }
+});
+
+CALCS.push({
+  id: 'kcl', g: 'drips', t: 'Potassium infusion rate', e: 'KCl — mmol/hr', s: 'mmol/hr = (mmol في الكيس ÷ الحجم) × المعدل',
+  inp: [{ k: 'mmol', l: 'البوتاسيوم في الكيس', u: 'mmol', ph: '40' }, { k: 'vol', l: 'حجم الكيس', u: 'mL', ph: '1000' }, { k: 'rate', l: 'المعدل', u: 'mL/hr', ph: '125' }],
+  src: [{ t: 'BNF — Potassium chloride (max 20 mmol/hour)', u: 'https://bnf.nice.org.uk/drugs/potassium-chloride/' }],
+  run(v) {
+    if (!all(v, ['mmol', 'vol', 'rate']) || N(v.vol) <= 0) return null;
+    const conc = N(v.mmol) / N(v.vol) * 1000;
+    const perHr = conc * N(v.rate) / 1000;
+    let tone = 'ok', mean = 'داخل الحد الآمن (٢٠ mmol/ساعة أو أقل).';
+    if (perHr > 20) { tone = 'bad'; mean = 'فوق ٢٠ mmol/ساعة — الحد الأقصى في BNF، قلّل المعدل.'; }
+    else if (perHr > 10) { tone = 'warn'; mean = 'بين ١٠ و٢٠ mmol/ساعة — محتاج مراقبة قلبية ومراجعة الطبيب.'; }
+    let warn = '';
+    if (conc > 40) warn = `التركيز ${r0(conc)} mmol/L — فوق ٤٠ mmol/L مش للخط الطرفي (BNF)؛ لازم خط مركزي أو تخفيف.`;
+    return { tone, val: r1(perHr), unit: 'mmol/hr', mean, warn,
+      lines: [`التركيز المحسوب ${r0(conc)} mmol/L`, 'الحد الأقصى ٢٠ mmol/ساعة · الطرفي ≤ ٤٠ mmol/L'] };
+  }
+});
+
+CALCS.push({
+  id: 'abw', g: 'drips', t: 'Adjusted Body Weight', e: 'وزن الجرعات في السمنة', s: 'ABW = IBW + 0.4 × (الوزن الحالي − IBW)',
+  inp: [{ k: 'ht', l: 'Height', u: 'cm', ph: '170' }, { k: 'sex', l: 'النوع', type: 'sel', opts: [['m', 'ذكر'], ['f', 'أنثى']], def: 'm' }, { k: 'wt', l: 'الوزن الحالي', u: 'kg', ph: '110' }],
+  src: [{ t: 'Drug dosing in obese adults (Aust Prescr 2017)', u: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5662437/' },
+        { t: 'Antimicrobial dosing in extremes of body weight', u: 'https://phw.nhs.wales/app/uploads/sites/2/2025/05/All-Wales-Antimicrobial-Dosing-in-Extremes-of-Body-Weight-in-adults.pdf' }],
+  run(v) {
+    if (!all(v, ['ht', 'wt'])) return null;
+    const inches = N(v.ht) / 2.54;
+    const ibw = (v.sex === 'f' ? 45.5 : 50) + 2.3 * (inches - 60);
+    const abw = ibw + 0.4 * (N(v.wt) - ibw);
+    const bmi = N(v.wt) / Math.pow(N(v.ht) / 100, 2);
+    let tone = 'neutral', mean = `وزن الجرعات ${r1(abw)} كجم (IBW ${r0(ibw)}).`;
+    if (N(v.wt) <= ibw) mean = `الوزن الحالي أقل من الـIBW — استخدم الوزن الفعلي (${r0(N(v.wt))} كجم) مش الـABW.`;
+    else if (bmi < 30) mean = `BMI ${r1(bmi)} — مش في نطاق السمنة؛ الوزن الفعلي هو الأساس غالبًا.`;
+    return { tone, val: r1(abw), unit: 'kg', mean,
+      lines: [`IBW = ${r0(ibw)} كجم · الوزن الحالي ${r0(N(v.wt))} كجم · BMI ${r1(bmi)}`,
+              'الـABW بتستخدم في أدوية معينة — مش لكل دواء؛ راجع بروتوكول الدواء نفسه'] };
+  }
+});
+
 /* ================= UI ================= */
 const app = $('#app'), hdr = $('#hdr');
 const byId = id => CALCS.find(c => c.id === id);
@@ -839,21 +900,69 @@ const store = {
   set(k, v) { try { localStorage.setItem('icucalc:' + k, JSON.stringify(v)); } catch (e) {} }
 };
 
-function header(html) { hdr.innerHTML = html; }
+const favs = {
+  list() { return store.get('favs', []); },
+  has(id) { return this.list().indexOf(id) > -1; },
+  toggle(id) {
+    const l = this.list(), i = l.indexOf(id);
+    if (i > -1) l.splice(i, 1); else l.unshift(id);
+    store.set('favs', l);
+    return i === -1;
+  }
+};
 
-function backBtn(hash, label) {
-  return `<button class="back" onclick="location.hash='${hash}'">↩ ${esc(label)}</button>`;
+const hist = {
+  list() { return store.get('hist', []); },
+  add(e) {
+    const l = this.list();
+    if (l[0] && l[0].id === e.id && JSON.stringify(l[0].v) === JSON.stringify(e.v)) return;
+    l.unshift(e);
+    store.set('hist', l.slice(0, 40));
+  },
+  clear() { store.set('hist', []); }
+};
+
+/* theme */
+function applyTheme() {
+  const t = store.get('theme', 'auto');
+  const dark = t === 'dark' || (t === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+}
+function toggleTheme() {
+  const now = document.documentElement.dataset.theme === 'dark';
+  store.set('theme', now ? 'light' : 'dark');
+  applyTheme();
+  render();
+}
+applyTheme();
+
+function header(html) { hdr.innerHTML = html; }
+const backBtn = (hash, label) => `<button class="back" onclick="location.hash='${hash}'">↩ ${esc(label)}</button>`;
+const themeBtn = () => `<button class="hbtn" id="themebtn" title="الوضع الليلي">${document.documentElement.dataset.theme === 'dark' ? '☀︎' : '☾'}</button>`;
+
+function rowHTML(c) {
+  const on = favs.has(c.id);
+  return `<div class="rowwrap">
+    <a class="row" href="#c/${c.id}">
+      <div><div class="rt">${esc(c.t)}</div><div class="rs">${esc(c.e || '')}</div></div>
+      <span class="chev">›</span>
+    </a>
+    <button class="star ${on ? 'on' : ''}" data-fav="${c.id}" aria-label="مفضلة">${on ? '★' : '☆'}</button>
+  </div>`;
 }
 
 /* ---- home ---- */
 function renderHome() {
   document.body.classList.remove('calc-fixed');
-  header(`<div class="hrow"><h1>حاسبات العناية</h1><span class="sub">ICU Calc</span></div>
+  header(`<div class="hrow"><h1>حاسبات العناية</h1>${themeBtn()}<span class="sub">ICU Calc</span></div>
     <div class="search"><input id="q" type="search" placeholder="دوّر على حاسبة… (shock، ABG، drips)" autocomplete="off"></div>`);
   const last = store.get('last', null);
   const lastCalc = last ? byId(last) : null;
+  const favList = favs.list().map(byId).filter(Boolean);
+  const h = hist.list();
   app.innerHTML = `
-    ${lastCalc ? `<div class="sectitle">آخر حاسبة</div><a class="row" href="#c/${lastCalc.id}"><div><div class="rt">${esc(lastCalc.t)}</div><div class="rs">${esc(lastCalc.e)}</div></div><span class="chev">›</span></a>` : ''}
+    ${favList.length ? `<div class="sectitle">المفضلة</div>${favList.map(rowHTML).join('')}` : ''}
+    ${lastCalc && !favList.some(c => c.id === lastCalc.id) ? `<div class="sectitle">آخر حاسبة</div>${rowHTML(lastCalc)}` : ''}
     <div class="sectitle">الأقسام</div>
     <div class="grid" id="tiles">
       ${GROUPS.map(g => {
@@ -861,6 +970,8 @@ function renderHome() {
         return `<a class="tile" href="#g/${g.id}"><div class="ic">${g.ic}</div><div class="tt">${esc(g.t)}</div><div class="ee">${esc(g.e)}</div><div class="n">${n} حاسبة</div></a>`;
       }).join('')}
     </div>
+    <div class="sectitle">سجل الحسابات</div>
+    <a class="row" href="#h"><div><div class="rt">آخر الحسابات</div><div class="rs">${h.length ? `${h.length} حساب محفوظ على الجهاز` : 'لسه مفيش حسابات'}</div></div><span class="chev">›</span></a>
     <div id="sr"></div>`;
   const q = $('#q');
   q.addEventListener('input', () => {
@@ -879,9 +990,29 @@ function renderGroup(gid) {
   document.body.classList.remove('calc-fixed');
   const g = groupOf(gid);
   if (!g) return renderHome();
-  header(`${backBtn('', 'الأقسام')}<h2 class="ctitle">${esc(g.t)}</h2><p class="csub">${esc(g.e)}</p>`);
-  const list = CALCS.filter(c => c.g === gid);
-  app.innerHTML = list.map(c => `<a class="row" href="#c/${c.id}"><div><div class="rt">${esc(c.t)}</div><div class="rs">${esc(c.e || '')}</div></div><span class="chev">›</span></a>`).join('');
+  header(`${backBtn('', 'الأقسام')}${themeBtn()}<h2 class="ctitle">${esc(g.t)}</h2><p class="csub">${esc(g.e)}</p>`);
+  app.innerHTML = CALCS.filter(c => c.g === gid).map(rowHTML).join('');
+}
+
+/* ---- history ---- */
+function renderHistory() {
+  document.body.classList.remove('calc-fixed');
+  header(`${backBtn('', 'الأقسام')}<h2 class="ctitle">السجل</h2><p class="csub">آخر الحسابات على الجهاز</p>`);
+  const list = hist.list();
+  if (!list.length) { app.innerHTML = `<div class="empty">لسه مفيش حسابات محفوظة</div>`; return; }
+  app.innerHTML = list.map((e, i) => {
+    const c = byId(e.id); if (!c) return '';
+    const d = new Date(e.ts);
+    const t = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    return `<a class="row" href="#c/${e.id}" data-hist="${i}">
+      <div><div class="rt">${esc(c.t)} — ${esc(e.val)} ${esc(e.unit || '')}</div><div class="rs">${t} · ${esc(c.e || '')}</div></div>
+      <span class="chev">›</span></a>`;
+  }).join('') + `<button class="btn" id="clrh">مسح السجل</button>`;
+  $('#clrh').addEventListener('click', () => { hist.clear(); renderHistory(); });
+  app.querySelectorAll('[data-hist]').forEach(el => el.addEventListener('click', () => {
+    const e = hist.list()[Number(el.dataset.hist)];
+    if (e) store.set('v:' + e.id, e.v);
+  }));
 }
 
 /* ---- calc ---- */
@@ -890,12 +1021,14 @@ function renderCalc(id) {
   if (!c) return renderHome();
   store.set('last', c.id);
   const g = groupOf(c.g);
-  header(`${backBtn('g/' + g.id, g.t)}<h2 class="ctitle">${esc(c.t)}</h2><p class="csub">${esc(c.s || c.e || '')}</p>`);
+  const on = favs.has(c.id);
+  header(`${backBtn('g/' + g.id, g.t)}<div class="hrow"><h2 class="ctitle">${esc(c.t)}</h2>
+    <button class="hbtn star ${on ? 'on' : ''}" data-fav="${c.id}" aria-label="مفضلة">${on ? '★' : '☆'}</button>${themeBtn()}</div>
+    <p class="csub">${esc(c.s || c.e || '')}</p>`);
 
   if (c.info) {
     app.innerHTML = `<div class="ref">${c.table.map(r => `<div><span>${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('')}</div>
-      ${c.note ? `<p class="note">${esc(c.note)}</p>` : ''}
-      ${srcHTML(c)}`;
+      ${c.note ? `<p class="note">${esc(c.note)}</p>` : ''}${srcHTML(c)}`;
     return;
   }
 
@@ -917,22 +1050,20 @@ function renderCalc(id) {
   app.innerHTML = `<div class="fade">${wide ? '<div id="out"></div>' : ''}${fields}${wide ? '' : '<div id="out"></div>'}
     <button class="btn" id="clr">مسح الأرقام</button></div>`;
 
-  const vals = () => {
-    const v = {};
-    app.querySelectorAll('[data-k]').forEach(el => { v[el.dataset.k] = el.value; });
-    return v;
-  };
+  const vals = () => { const v = {}; app.querySelectorAll('[data-k]').forEach(el => { v[el.dataset.k] = el.value; }); return v; };
+  let timer = null;
   const paint = () => {
     const v = vals();
     store.set('v:' + c.id, v);
     let r = null;
     try { r = c.run(v); } catch (e) { r = null; }
     $('#out').innerHTML = r ? resultHTML(c, r) : `<div class="result t-neutral"><div class="mean">ادخل الأرقام المطلوبة.</div></div>`;
+    if (r && r.val !== undefined && String(r.val).trim() && r.val !== '—') {
+      clearTimeout(timer);
+      timer = setTimeout(() => { hist.add({ id: c.id, ts: Date.now(), v, val: r.val, unit: r.unit || '' }); }, 1500);
+    }
   };
-  app.querySelectorAll('[data-k]').forEach(el => {
-    el.addEventListener('input', paint);
-    el.addEventListener('change', paint);
-  });
+  app.querySelectorAll('[data-k]').forEach(el => { el.addEventListener('input', paint); el.addEventListener('change', paint); });
   $('#clr').addEventListener('click', () => {
     app.querySelectorAll('[data-k]').forEach(el => {
       if (el.tagName === 'SELECT') { const f = c.inp.find(x => x.k === el.dataset.k); el.value = f.def !== undefined ? f.def : el.options[0].value; }
@@ -959,8 +1090,9 @@ function resultHTML(c, r) {
   const warn = r.warn ? `<div class="banner warn" style="margin:10px 0 0;font-size:13px">${esc(r.warn)}</div>` : '';
   const lines = (r.lines || []).filter(Boolean).map(l => `<li>${esc(l)}</li>`).join('');
   const more = (lines || warn) ? `<details class="more"><summary>تفاصيل</summary>${lines ? `<ul class="lines">${lines}</ul>` : ''}${warn}</details>` : '';
+  const copyText = `${c.t}: ${r.val}${r.unit ? ' ' + r.unit : ''}${r.chip ? ' (' + r.chip + ')' : ''} — ${r.mean || ''}`;
   return `<div class="result">
-    ${chip}
+    <div class="reshead">${chip}<button class="copy" data-copy="${esc(copyText)}">نسخ</button></div>
     <div class="big t-${r.tone || 'neutral'}"><span class="v">${esc(r.val)}</span><span class="un">${esc(r.unit || '')}</span></div>
     <div class="mean t-${r.tone || 'neutral'}">${esc(r.mean || '')}</div>
     ${more}
@@ -974,11 +1106,31 @@ function srcHTML(c) {
   return items ? `<div class="src">المصدر: ${items}</div>` : '';
 }
 
-/* ---- router ---- */
+/* delegated actions */
+document.addEventListener('click', async (ev) => {
+  const t = ev.target.closest('[data-fav]');
+  if (t) { ev.preventDefault(); favs.toggle(t.dataset.fav); render(); return; }
+  const th = ev.target.closest('#themebtn');
+  if (th) { toggleTheme(); return; }
+  const cp = ev.target.closest('[data-copy]');
+  if (cp) {
+    const text = cp.dataset.copy;
+    try { await navigator.clipboard.writeText(text); } catch (e) {
+      const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (e2) {}
+      ta.remove();
+    }
+    cp.textContent = 'اتنسخ ✓';
+    setTimeout(() => { cp.textContent = 'نسخ'; }, 1400);
+  }
+});
+
+/* router */
 function render() {
   const h = location.hash.replace(/^#/, '');
   if (h.startsWith('c/')) renderCalc(h.slice(2));
   else if (h.startsWith('g/')) renderGroup(h.slice(2));
+  else if (h === 'h') renderHistory();
   else renderHome();
   window.scrollTo({ top: 0 });
 }

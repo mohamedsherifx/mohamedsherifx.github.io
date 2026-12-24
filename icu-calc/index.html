@@ -18,11 +18,9 @@
     --okbg:#E7F5EF; --warnbg:#FDF3E3; --badbg:#FBEAE8; --skybg:#E8F6FB;
     --r:16px; --tap:56px;
   }
-  @media (prefers-color-scheme: dark){
-    :root{ --bg:#0B1424; --card:#111D31; --ink:#EAF1FA; --muted:#93A4BF;
-      --line:#1E2C44; --okbg:#10281F; --warnbg:#2A2010; --badbg:#2B1512; --skybg:#0F2531;
-      --ok:#4FD1A0; --warn:#F0B357; --bad:#F2908A; --link:#6CC6EA; }
-  }
+  html[data-theme="dark"]{ --bg:#0B1424; --card:#111D31; --ink:#EAF1FA; --muted:#93A4BF;
+    --line:#1E2C44; --okbg:#10281F; --warnbg:#2A2010; --badbg:#2B1512; --skybg:#0F2531;
+    --ok:#4FD1A0; --warn:#F0B357; --bad:#F2908A; --link:#6CC6EA; }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
   html,body{margin:0; padding:0}
   body{
@@ -135,6 +133,18 @@
   }
   .btn.primary{background:var(--navy); color:#fff; border-color:var(--navy)}
   .btn:active{opacity:.85}
+  .hbtn{width:42px; height:42px; border-radius:12px; border:1px solid rgba(255,255,255,.25);
+    background:rgba(255,255,255,.10); color:#fff; font-size:18px; margin-inline-start:8px}
+  .hbtn.star{color:#FFD36E; border-color:rgba(255,211,110,.6)}
+  .rowwrap{display:flex; gap:8px; align-items:stretch; margin-bottom:9px}
+  .rowwrap .row{margin-bottom:0; flex:1}
+  .star{width:50px; border-radius:14px; border:1px solid var(--line); background:var(--card);
+    color:var(--muted); font-size:20px; line-height:1}
+  .star.on{color:#E8A317; border-color:#E8A317}
+  .reshead{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px}
+  .copy{border:1px solid var(--line); background:var(--bg); color:var(--link); font-family:inherit;
+    font-size:13px; font-weight:600; border-radius:999px; padding:6px 14px; min-height:36px}
+  .copy:active{opacity:.8}
   .empty{color:var(--muted); text-align:center; padding:30px 10px}
   .fade{animation:f .18s ease-out}
   @keyframes f{from{opacity:.4; transform:translateY(4px)} to{opacity:1; transform:none}}
@@ -146,6 +156,6 @@
 <header id="hdr"></header>
 <main id="app"></main>
 <footer id="ftr">حاسبات العناية · أدوات مساعدة على سرير المريض · الأرقام المرجعية تختلف بين المعامل، راجع معمل وحدتك<br>النسخة <span id="ver">1.0</span></footer>
-<script src="app.js?v=1.3"></script>
+<script src="app.js?v=1.4"></script>
 </body>
 </html>
