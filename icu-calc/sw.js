@@ -1,5 +1,5 @@
-const CACHE = 'icu-calc-v6';
-const FILES = ['./', './index.html', './app.js?v=1.4', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './plex-400-ar.woff2', './plex-700-ar.woff2'];
+const CACHE = 'icu-calc-v7';
+const FILES = ['./', './index.html', './app.js?v=1.5', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './plex-400-ar.woff2', './plex-700-ar.woff2'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });

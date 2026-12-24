@@ -2,7 +2,7 @@
    كل معادلة في التطبيق مأخوذة من مصدر مذكور مع الحاسبة نفسها.
    لا يوجد سيرفر ولا تتبّع؛ كل شيء يعمل على الجهاز. */
 
-const VER = '1.4';
+const VER = '1.5';
 const $ = s => document.querySelector(s);
 
 /* ---------- helpers ---------- */
@@ -838,7 +838,7 @@ CALCS.push({
 CALCS.push({
   id: 'gtt', g: 'drips', t: 'Drip rate — gtt/min', e: 'من غير مضخة', s: 'gtt/min = الحجم × drop factor ÷ (الوقت بالدقايق)',
   inp: [{ k: 'vol', l: 'حجم المحلول', u: 'mL', ph: '500' }, { k: 'hrs', l: 'الوقت', u: 'ساعة', ph: '6' },
-        { k: 'df', l: 'Drop factor', type: 'sel', def: '20', opts: [['10', '10 gtt/mL — macro'], ['15', '15 gtt/mL'], ['20', '20 gtt/mL'], ['60', '60 gtt/mL — micro']] }],
+        { k: 'df', l: 'Drop factor', type: 'sel', def: '20', opts: [['10', '10'], ['15', '15'], ['20', '20'], ['60', '60 — micro']] }],
   src: [{ t: 'Nursing Skills — IV infusions (NCBI)', u: 'https://www.ncbi.nlm.nih.gov/books/NBK593207/' },
         { t: 'StatPearls — Dose Calculation', u: 'https://www.ncbi.nlm.nih.gov/books/NBK430836/' }],
   run(v) {
