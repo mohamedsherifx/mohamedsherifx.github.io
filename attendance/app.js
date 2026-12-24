@@ -109,7 +109,7 @@ const b64d = s => { const b = atob(s.replace(/-/g, "+").replace(/_/g, "/")); con
 async function login(user, pass) {
   const r = await rpc("app_login", { p_username: user, p_password: pass });
   S.token = r.token; localStorage.setItem("att.token", r.token);
-  S.me = r; S.tab = "";
+  S.me = r; S.org = r.org || ""; S.tab = "";
   render();
 }
 function logout() {
@@ -138,7 +138,7 @@ function loginView() {
     el("div", { class: "card" },
       el("div", { class: "center", style: "margin-bottom:14px" },
         el("div", { style: "color:#162D57;display:flex;justify-content:center" }, ico("fp")),
-        el("div", { style: "font-weight:700;font-size:17px" }, "حضور امتياز التمريض"),
+        el("div", { style: "font-weight:700;font-size:17px" }, S.org || "حضور امتياز التمريض"),
         el("div", { class: "small muted" }, "بصمة الموبايل + الموقع، بدل ورقة الحضور")),
       el("label", { class: "fld" }, "اسم المستخدم"), u,
       el("div", { style: "height:10px" }),
@@ -901,6 +901,8 @@ function settingsTab(body, d) {
     el("label", { class: "fld" }, "اسم الإدارة/المستشفى"), orgName,
     el("div", { style: "height:6px" }),
     el("div", { style: "font-weight:700" }, "موقع التسجيل (الجيو فينس)"),
+    el("div", { class: "banner", style: "margin:0" }, el("span", { class: "chip warn", style: "flex:0 0 auto" }, "تجريبي"),
+      el("span", { style: "flex:1" }, "الإحداثيات الحالية نقطة تجريبية مش موقع المستشفى. افتح الصفحة وانت في المستشفى واضغط «استخدم موقعي الحالي»، أو ابعت بين الموقع.")),
     el("label", { class: "fld" }, "اسم المكان"), siteName,
     el("div", { class: "row", style: "gap:8px" }, el("div", { style: "flex:1" }, el("label", { class: "fld" }, "خط العرض"), lat), el("div", { style: "flex:1" }, el("label", { class: "fld" }, "خط الطول"), lng)),
     el("button", { class: "btn line sm", onclick: async () => { try { const p = await geo(); lat.value = p.lat.toFixed(5); lng.value = p.lng.toFixed(5); toast("اتسجل موقعك الحالي"); } catch (e) { toast(e.message, 1); } } }, ico("pin"), "استخدم موقعي الحالي"),
@@ -933,14 +935,14 @@ function render() {
   const out = $("#out"), tabs = $("#tabs");
   if (!S.token) {
     out.classList.add("hidden"); tabs.classList.add("hidden");
-    $("#sub").textContent = "بالبصمة والموقع";
+    $("#sub").textContent = "حضور امتياز التمريض — بالبصمة والموقع";
     $("#view").replaceChildren(loginView());
     return;
   }
   out.classList.remove("hidden"); out.onclick = logout;
   const role = S.me?.role;
-  $("#sub").textContent = S.me?.name || "";
-  $("#ttl").textContent = role === "student" ? "حضوري" : role === "head" ? "لوحة رئيس التمريض" : "إدارة النظام";
+  $("#ttl").textContent = S.me?.org || "حضور امتياز التمريض";
+  $("#sub").textContent = (role === "student" ? "طالب امتياز" : role === "head" ? "رئيس التمريض" : "الإدارة") + " · " + (S.me?.name || "");
   if (role === "student") {
     tabs.classList.add("hidden");
     studentView();
@@ -957,7 +959,7 @@ function render() {
 (async function init() {
   if (location.hash === "#demo") { /* noop */ }
   if (S.token) {
-    try { S.me = await call("app_me"); } catch { S.token = ""; localStorage.removeItem("att.token"); }
+    try { S.me = await call("app_me"); S.org = S.me.org || ""; } catch { S.token = ""; localStorage.removeItem("att.token"); }
   }
   render();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
