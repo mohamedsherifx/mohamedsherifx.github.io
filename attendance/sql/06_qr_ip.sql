@@ -37,7 +37,7 @@ begin
   d := coalesce(p_dept, v.department_id, (select id from departments order by sort limit 1));
   select max(x.shift) into sh from (
     select distinct r.shift from roster r
-    join lateral _shift_bounds(r.shift,r.work_date) b on true
+    join lateral _shift_bounds(r.shift,r.work_date,d) b on true
     where r.shift<>'off' and now() between b.starts and b.ends) x;
   sh := coalesce(sh,'long');
   w := _qr_now();
