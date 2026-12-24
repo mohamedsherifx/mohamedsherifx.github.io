@@ -6,7 +6,13 @@ begin
   v := auth_user(p_token);
   if v.id is null then return j_err('الجلسة انتهت'); end if;
   if v.role not in ('head','admin') then return j_err('الحساب ده مش حساب رئيس تمريض'); end if;
-  d := coalesce(p_date, cairo_today());
+  if p_date is null then
+    select max(x.work_date) into d from (
+      select distinct r.work_date from roster r
+      join lateral _shift_bounds(r.shift,r.work_date) b on true
+      where r.shift<>'off' and now() between b.starts and b.ends) x;
+  end if;
+  d := coalesce(p_date, d, cairo_today());
   if v.role='head' and v.department_id is not null then p_dept := v.department_id; end if;
   select coalesce(jsonb_agg(x order by x->>'department', x->>'name'),'[]'::jsonb) into rows from (
     select jsonb_build_object(
@@ -94,7 +100,9 @@ begin
   insert into attendance(student_id,work_date,shift,check_in_at,check_out_at,in_distance,status,flags,source,cred_id)
   select r.student_id, r.work_date, r.shift,
     case when h%13=0 then null else c.base_in + make_interval(mins => (h%45)::int) end,
-    case when h%13=0 then null else c.base_out + make_interval(mins => (h%25)::int) end,
+    case when h%13=0 then null
+         when c.base_out + make_interval(mins => (h%25)::int) > now() then null
+         else c.base_out + make_interval(mins => (h%25)::int) end,
     25 + (h%110),
     case when h%13=0 then 'absent' when h%9=0 then 'late' when h%17=0 then 'flagged' else 'present' end,
     case when h%17=0 then '["outside_geofence"]'::jsonb when h%9=0 then '["late"]'::jsonb else '[]'::jsonb end,
