@@ -339,10 +339,10 @@ async function doMark(kind, btn, qr) {
 /* ---------- head nurse ---------- */
 async function headView() {
   const v = $("#view");
-  if (!S.headDate) S.headDate = ymd(nowCairo());
+  /* بيفتح على الشيفت اللي شغال دلوقتي؛ لو المستخدم اختار يوم بنمشي عليه */
   v.replaceChildren(el("div", { class: "card center" }, el("div", { class: "muted small" }, "بنحمّل اللوحة…")));
   let d;
-  try { d = await call("head_dashboard", { p_date: S.headDate, p_dept: S.headDept ? +S.headDept : null }); }
+  try { d = await call("head_dashboard", { p_date: S.headDate || null, p_dept: S.headDept ? +S.headDept : null }); }
   catch (e) { return v.replaceChildren(el("div", { class: "card" }, e.message)); }
   const c = d.counts || {};
   const dateIn = el("input", { type: "date", value: d.date, onchange: e => { S.headDate = e.target.value; render(); } });
