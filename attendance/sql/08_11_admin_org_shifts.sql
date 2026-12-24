@@ -1,6 +1,9 @@
 -- 08: bulk student accounts, password reset, per-department shift times
 insert into settings(key,value) values ('dept_shifts','{}') on conflict (key) do nothing;
 
+-- the 2-arg overload from 01_schema makes every 2-arg call ambiguous; the 3-arg version below replaces it
+drop function if exists _shift_bounds(text, date);
+
 create or replace function _shift_bounds(p_shift text, p_date date, p_dept int default null)
 returns table(starts timestamptz, ends timestamptz) language plpgsql stable set search_path=public as $f$
 declare s jsonb; ov jsonb; t0 time; t1 time;
