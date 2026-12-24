@@ -977,6 +977,7 @@ async function resetDemo() {
 /* ---------- router ---------- */
 function render() {
   clearInterval(S.timer);
+  document.title = (S.org ? S.org + " — " : "") + "حضور امتياز التمريض";
   const out = $("#out"), tabs = $("#tabs");
   if (!S.token) {
     out.classList.add("hidden"); tabs.classList.add("hidden");
