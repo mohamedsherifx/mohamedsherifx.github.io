@@ -236,9 +236,9 @@ async function studentView() {
           t.check_out_at ? null : el("button", { class: "btn line", onclick: ev => doMark("check_out", ev.currentTarget) }, "تسجيل الانصراف"))
       : el("div", { class: "stack" },
           el("button", { class: "btn sky", onclick: ev => startCheckIn(ev.currentTarget, d) }, "امسح كود الشيفت وسجّل الحضور"),
-          el("button", { class: "btn line sm", onclick: async () => {
+          el("button", { class: "btn line sm", onclick: async ev => {
             const code = prompt("الصق كود الشيفت");
-            if (code) doMark("check_in", document.body, code.trim());
+            if (code) doMark("check_in", ev.currentTarget, code.trim());
           } }, "عندي الكود بالنص")),
     el("div", { class: "row small muted", style: "margin-top:9px;justify-content:center;gap:5px" }, ico("pin"), el("span", {}, (d.site_name || "موقع المستشفى") + " · لازم تكون في المكان عشان التسجيل يعدي")));
 
@@ -333,7 +333,7 @@ async function doMark(kind, btn, qr) {
   } catch (e) {
     if (e.message === "__ENROLL__") { toast("لازم تفعّل البصمة الأول"); sheet("البصمة والجهاز", enrolSheet({ enrolled: false })); }
     else toast(friendly(e), 1);
-  } finally { btn.disabled = false; btn.textContent = old; }
+  } finally { if (btn && btn.tagName === "BUTTON") { btn.disabled = false; btn.textContent = old; } }
 }
 
 /* ---------- head nurse ---------- */
