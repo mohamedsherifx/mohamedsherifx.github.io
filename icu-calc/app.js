@@ -915,8 +915,7 @@ function renderCalc(id) {
   const wide = !!c.wide;
   document.body.classList.toggle('calc-fixed', !wide);
   app.innerHTML = `<div class="fade">${wide ? '<div id="out"></div>' : ''}${fields}${wide ? '' : '<div id="out"></div>'}
-    <button class="btn" id="clr">مسح الأرقام</button>
-    ${srcHTML(c)}</div>`;
+    <button class="btn" id="clr">مسح الأرقام</button></div>`;
 
   const vals = () => {
     const v = {};
