@@ -148,7 +148,7 @@ begin
 end $f$;
 grant execute on function head_dashboard(text,date,int) to anon, authenticated;
 -- 10: organisation name + keep the demo geofence honest
-update settings set value = jsonb_build_object('name','مستشفى بيلا النموذجي') where key='org';
+update settings set value = jsonb_build_object('name','مستشفى بيلا المركزي') where key='org';
 update settings set value = jsonb_set(value,'{name}',to_jsonb('موقع المستشفى (نقطة تجريبية)'::text)) where key='site';
 
 create or replace function app_me(p_token text) returns jsonb
