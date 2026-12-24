@@ -37,17 +37,17 @@ h2.sec{font-size:13px;color:var(--muted);font-weight:700;margin:18px 4px 8px;let
 .row{display:flex;align-items:center;gap:10px}
 .row.between{justify-content:space-between}
 .stack>*+*{margin-top:8px}
-button.btn{
+.btn{
   font:inherit;font-weight:700;border:0;border-radius:14px;padding:15px 18px;width:100%;
   background:var(--navy);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:9px;
   transition:transform .06s ease,opacity .15s
 }
-button.btn:active{transform:scale(.985)}
-button.btn.sky{background:linear-gradient(135deg,#2fa8cc,var(--sky));color:#062033}
-button.btn.line{background:#fff;color:var(--navy);border:1.5px solid var(--line)}
-button.btn.danger{background:#fff;color:var(--bad);border:1.5px solid #f0c7c2}
-button.btn.sm{padding:9px 13px;width:auto;font-size:13px;border-radius:11px}
-button.btn[disabled]{opacity:.5;pointer-events:none}
+.btn:active{transform:scale(.985)}
+.btn.sky{background:linear-gradient(135deg,#2fa8cc,var(--sky));color:#062033}
+.btn.line{background:#fff;color:var(--navy);border:1.5px solid var(--line)}
+.btn.danger{background:#fff;color:var(--bad);border:1.5px solid #f0c7c2}
+.btn.sm{padding:9px 13px;width:auto;font-size:13px;border-radius:11px}
+.btn[disabled]{opacity:.5;pointer-events:none}
 input,select,textarea{
   font:inherit;width:100%;padding:12px 13px;border-radius:12px;border:1.5px solid var(--line);
   background:#fff;color:var(--ink)
