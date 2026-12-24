@@ -2,7 +2,7 @@
    كل معادلة في التطبيق مأخوذة من مصدر مذكور مع الحاسبة نفسها.
    لا يوجد سيرفر ولا تتبّع؛ كل شيء يعمل على الجهاز. */
 
-const VER = '1.1';
+const VER = '1.2';
 const $ = s => document.querySelector(s);
 
 /* ---------- helpers ---------- */
@@ -330,7 +330,7 @@ CALCS.push({
     }
 
     blocks.push({ kind: 'blk', title: 'الاضطراب الأساسي', big: disorder, tone: disTone, lines: [`pH ${pH} · PaCO₂ ${r0(pco2)} · HCO₃ ${r0(hco3)}`] });
-    if (compTxt) blocks.push({ kind: 'blk', title: 'الـCompensation', big: compBig, tone: compTone, lines: [compTxt] });
+    if (compTxt) blocks.push({ kind: 'blk', title: 'التعويض (Compensation)', big: compBig, tone: compTone, lines: [compTxt] });
 
     /* --- 4. anion gap --- */
     const na = N(v.na), cl = N(v.cl), alb = N(v.alb);
