@@ -85,6 +85,10 @@
   .inp select{font-size:17px; font-weight:500; appearance:none}
   .inp .u{font-size:13px; color:var(--muted); padding-inline-end:14px; white-space:nowrap}
   .inp input:focus, .inp select:focus{outline:2px solid var(--sky); outline-offset:-2px}
+  .inp input::placeholder{color:var(--muted); opacity:.42; font-weight:500; font-size:19px}
+  body.calc-fixed main{padding-bottom:240px}
+  body.calc-fixed .result{position:fixed; inset-inline:12px; bottom:calc(12px + env(safe-area-inset-bottom));
+    max-width:696px; margin-inline:auto; z-index:15; box-shadow:0 -6px 24px rgba(10,25,50,.20)}
   .result{
     background:var(--card); border:1px solid var(--line); border-radius:var(--r);
     padding:16px; margin-top:6px; position:sticky; bottom:calc(10px + env(safe-area-inset-bottom));

@@ -847,6 +847,7 @@ function backBtn(hash, label) {
 
 /* ---- home ---- */
 function renderHome() {
+  document.body.classList.remove('calc-fixed');
   header(`<div class="hrow"><h1>حاسبات العناية</h1><span class="sub">ICU Calc</span></div>
     <div class="search"><input id="q" type="search" placeholder="دوّر على حاسبة… (shock، ABG، drips)" autocomplete="off"></div>`);
   const last = store.get('last', null);
@@ -875,6 +876,7 @@ function renderHome() {
 
 /* ---- group ---- */
 function renderGroup(gid) {
+  document.body.classList.remove('calc-fixed');
   const g = groupOf(gid);
   if (!g) return renderHome();
   header(`${backBtn('', 'الأقسام')}<h2 class="ctitle">${esc(g.t)}</h2><p class="csub">${esc(g.e)}</p>`);
@@ -910,7 +912,9 @@ function renderCalc(id) {
       <span class="u">${esc(f.u || '')}</span></div></div>`;
   }).join('');
 
-  app.innerHTML = `<div class="fade">${fields}<div id="out"></div>
+  const wide = !!c.wide;
+  document.body.classList.toggle('calc-fixed', !wide);
+  app.innerHTML = `<div class="fade">${wide ? '<div id="out"></div>' : ''}${fields}${wide ? '' : '<div id="out"></div>'}
     <button class="btn" id="clr">مسح الأرقام</button>
     ${srcHTML(c)}</div>`;
 
