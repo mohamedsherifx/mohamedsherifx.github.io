@@ -234,8 +234,12 @@ async function studentView() {
             (t.flags || []).includes("low_gps_accuracy") ? el("span", { class: "chip warn" }, "دقة موقع ضعيفة") : null),
           t.check_out_at ? null : el("div", { style: "height:12px" }),
           t.check_out_at ? null : el("button", { class: "btn line", onclick: ev => doMark("check_out", ev.currentTarget) }, "تسجيل الانصراف"))
-      : el("button", { class: "btn sky", onclick: ev => doMark("check_in", ev.currentTarget) },
-          d.enrolled ? "سجّل الحضور بالبصمة" : "فعّل البصمة وسجّل الحضور"),
+      : el("div", { class: "stack" },
+          el("button", { class: "btn sky", onclick: ev => startCheckIn(ev.currentTarget, d) }, "امسح كود الشيفت وسجّل الحضور"),
+          el("button", { class: "btn line sm", onclick: async () => {
+            const code = prompt("الصق كود الشيفت");
+            if (code) doMark("check_in", document.body, code.trim());
+          } }, "عندي الكود بالنص")),
     el("div", { class: "row small muted", style: "margin-top:9px;justify-content:center;gap:5px" }, ico("pin"), el("span", {}, (d.site_name || "موقع المستشفى") + " · لازم تكون في المكان عشان التسجيل يعدي")));
 
   const stats = el("div", { class: "stats", style: "margin-bottom:4px" },
@@ -303,7 +307,14 @@ function friendly(e) {
   return e?.message || "حصلت مشكلة";
 }
 
-async function doMark(kind, btn) {
+async function startCheckIn(btn, d) {
+  const code = await askQR();
+  if (!code) return;
+  if (!/^ATT1\./.test(code)) return toast("ده مش كود حضور", 1);
+  await doMark("check_in", btn, code);
+}
+
+async function doMark(kind, btn, qr) {
   const label = kind === "check_in" ? "الحضور" : "الانصراف";
   btn.disabled = true; const old = btn.textContent; btn.textContent = "بيتأكد من البصمة…";
   try {
@@ -313,7 +324,7 @@ async function doMark(kind, btn) {
     btn.textContent = "بيسجل…";
     const r = await fn({
       action: kind === "check_in" ? "checkin" : "checkout",
-      token: S.token, credential: assertion,
+      token: S.token, credential: assertion, qr: qr || null,
       lat: pos.lat, lng: pos.lng, acc: pos.acc
     });
     toast(`تم تسجيل ${label} الساعة ${fmtTime(r.at)}` + (r.distance ? ` · المسافة ${r.distance} م` : ""));
@@ -366,6 +377,7 @@ async function headView() {
 
   const exportBar = el("div", { class: "row", style: "gap:8px;margin-top:4px" },
     el("button", { class: "btn line sm", style: "flex:1", onclick: () => exportCSV(d) }, ico("dl"), "Excel"),
+    el("button", { class: "btn sky sm", style: "flex:1", onclick: qrSheet }, "كود الحضور"),
     el("button", { class: "btn line sm", style: "flex:1", onclick: () => printReport(d) }, ico("print"), "تقرير PDF"),
     el("button", { class: "btn sm", style: "flex:0 0 auto", onclick: render, "aria-label": "تحديث" }, ico("refresh")));
 
@@ -412,6 +424,77 @@ function headSheet(r, d) {
     }
   }, "سجّل غياب"));
   sheet(r.name, box);
+}
+
+/* ---------- rotating check-in QR ---------- */
+function qrSheet() {
+  const box = el("div", { class: "stack center" });
+  const info = el("div", { style: "font-weight:700" });
+  const sub = el("div", { class: "small muted" });
+  const qrBox = el("div", { style: "display:flex;justify-content:center;padding:6px 0" });
+  const bar = el("div", { style: "height:6px;background:#eef3f9;border-radius:6px;overflow:hidden" });
+  const fill = el("div", { style: "height:100%;background:var(--sky);width:100%;transition:width 1s linear" });
+  bar.append(fill);
+  const left = el("div", { class: "small muted" });
+  box.append(info, sub, qrBox, bar, left,
+    el("div", { class: "small muted" }, "الكود بيتغير كل دقيقة، وبيتأكد إن الطالب واقف في القسم في الشيفت الصح. صورة قديمة للكود مش بتنفع."));
+  sheet("كود الحضور", box);
+  let timer, deadline = 0;
+  const tick = () => {
+    const s = Math.max(0, Math.round((deadline - Date.now()) / 1000));
+    left.textContent = "بيتغير بعد " + s + " ثانية";
+    fill.style.width = Math.min(100, (s / 60) * 100) + "%";
+    if (s <= 0) load();
+  };
+  const load = async () => {
+    try {
+      const r = await call("qr_current", { p_dept: S.headDept ? +S.headDept : null });
+      info.textContent = (r.dept_name || "القسم") + " · " + (SHIFT[r.shift] || r.shift);
+      sub.textContent = "الشيفت الحالي";
+      const q = qrcode(0, "M"); q.addData(r.code); q.make();
+      qrBox.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+      const svg = qrBox.querySelector("svg");
+      if (svg) { svg.style.width = "min(70vw,260px)"; svg.style.height = "auto"; }
+      deadline = Date.now() + (r.seconds_left || 60) * 1000;
+      clearInterval(timer);
+      timer = setInterval(tick, 1000);
+      tick();
+    } catch (e) { toast(e.message, 1); }
+  };
+  load();
+  const s = $("#sheet");
+  const obs = new MutationObserver(() => { if (!s.classList.contains("on")) { clearInterval(timer); obs.disconnect(); } });
+  obs.observe(s, { attributes: true });
+}
+
+async function decodeQR(file) {
+  const img = await createImageBitmap(file);
+  const c = document.createElement("canvas");
+  const scale = Math.min(1, 1000 / Math.max(img.width, img.height));
+  c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+  const ctx = c.getContext("2d");
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  const data = ctx.getImageData(0, 0, c.width, c.height);
+  const res = jsQR(data.data, c.width, c.height);
+  return res ? res.data : null;
+}
+
+function askQR() {
+  return new Promise(resolve => {
+    const file = el("input", { type: "file", accept: "image/*", capture: "environment", style: "display:none" });
+    file.onchange = async () => {
+      const f = file.files[0];
+      if (!f) return resolve(null);
+      try {
+        const code = await decodeQR(f);
+        if (!code) { toast("مش قادر أقرا الكود، جرّب تاني أو قرّب الكاميرا", 1); return resolve(null); }
+        resolve(code);
+      } catch (e) { toast("مش قادر أقرا الصورة", 1); resolve(null); }
+    };
+    document.body.append(file);
+    file.click();
+    setTimeout(() => { if (!file.files.length) resolve(null); }, 60000);
+  });
 }
 
 /* ---------- export ---------- */
@@ -679,6 +762,30 @@ function settingsTab(body, d) {
       toast("تم حفظ الإعدادات");
     } catch (e) { toast(e.message, 1); }
   };
+  const ipSet = st.ip || { mode: "off", ranges: [] };
+  const ipMode = el("select", {}, el("option", { value: "off", selected: ipSet.mode !== "on" ? "" : null }, "مقفول (الافتراضي)"),
+    el("option", { value: "on", selected: ipSet.mode === "on" ? "" : null }, "شغال — بيتحقق من شبكة المستشفى"));
+  const ipRanges = el("textarea", { rows: 3, placeholder: "مثال:\n41.65.0.0/16\n197.44.12.7" });
+  ipRanges.value = (ipSet.ranges || []).join("\n");
+  const ipNow = el("div", { class: "small muted" }, "IP بتاعك دلوقتي: …");
+  const loadIp = async () => {
+    try { const r = await fn({ action: "ip" }); ipNow.textContent = "IP بتاعك دلوقتي: " + (r.ip || "غير معروف"); }
+    catch { ipNow.textContent = "IP بتاعك دلوقتي: غير معروف"; }
+  };
+  loadIp();
+  const ipBlock = el("div", { class: "stack" },
+    el("div", { style: "font-weight:700;margin-top:10px" }, "شبكة المستشفى (اختياري)"),
+    el("div", { class: "small muted" }, "المتصفح مابيقراش اسم الواي فاي، فالبديل إننا نسمح بنطاقات IP العامة بتاعة المستشفى. لو التسجيل جاي من برّه النطاقات، بيتسجل ويتحط «مراجعة» — مش بيتمنع."),
+    el("label", { class: "fld" }, "الحالة"), ipMode,
+    ipNow,
+    el("button", { class: "btn line sm", onclick: async () => { try { const r = await fn({ action: "ip" }); if (r.ip) { const cur = ipRanges.value.trim(); ipRanges.value = (cur ? cur + "\n" : "") + r.ip + "/32"; toast("اتضاف، اضغط حفظ"); } } catch (e) { toast(e.message, 1); } } }, "ضيف IP ده للقائمة"),
+    el("label", { class: "fld" }, "النطاقات (كل واحد في سطر)"), ipRanges,
+    el("button", { class: "btn line", onclick: async () => {
+      const ranges = ipRanges.value.split(/\n+/).map(x => x.trim()).filter(Boolean);
+      try { await call("admin_save_settings", { p_key: "ip", p_value: { mode: ipMode.value, ranges } }); toast("تم حفظ الشبكة"); }
+      catch (e) { toast(e.message, 1); }
+    } }, "حفظ إعدادات الشبكة"));
+
   body.replaceChildren(el("div", { class: "card stack" },
     el("div", { style: "font-weight:700" }, "الجهة"),
     el("label", { class: "fld" }, "اسم الإدارة/المستشفى"), orgName,
@@ -694,6 +801,7 @@ function settingsTab(body, d) {
     el("div", { class: "row", style: "gap:8px" }, el("div", { style: "flex:1" }, el("label", { class: "fld" }, "ليلي — من"), ns), el("div", { style: "flex:1" }, el("label", { class: "fld" }, "إلى"), ne)),
     el("label", { class: "fld" }, "سماحية التأخير (دقيقة)"), grace,
     el("button", { class: "btn", onclick: save }, "حفظ الإعدادات")),
+    el("div", { class: "card stack" }, ipBlock),
     el("div", { class: "card tight small muted" }, "أي تسجيل خارج النطاق ده بيظهر لرئيس التمريض بحالة «مراجعة»، ومش بيتمسح لوحده."));
 }
 
