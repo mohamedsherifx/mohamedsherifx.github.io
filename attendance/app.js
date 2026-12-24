@@ -25,7 +25,9 @@ const ICON = {
   dl: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 4v10"/><path d="M8 11l4 4 4-4"/><path d="M5 19h14"/></svg>',
   print: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 9V4h10v5"/><path d="M7 18H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v6H7z"/></svg>',
   pin: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>',
-  out: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M14 5h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h9"/></svg>'
+  out: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M14 5h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h9"/></svg>',
+  cap: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 9l9-4 9 4-9 4-9-4z"/><path d="M7 11v4.5c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5V11"/></svg>',
+  upload: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 16V5"/><path d="M8 9l4-4 4 4"/><path d="M5 19h14"/></svg>'
 };
 const ico = n => { const s = document.createElement("span"); s.style.display = "inline-flex"; s.style.alignItems = "center"; s.innerHTML = ICON[n]; return s; };
 const DOW = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
@@ -214,7 +216,7 @@ async function studentView() {
 
   v.replaceChildren(
     el("div", { class: "card", style: "display:flex;gap:10px;align-items:center;padding:11px 14px" },
-      el("div", { style: "font-size:22px" }, "🎓"),
+      el("div", { style: "color:#162D57;display:flex" }, ico("cap")),
       el("div", { style: "flex:1" }, el("div", { style: "font-weight:700" }, "أهلاً " + d.student.name.split(" ")[0]),
         el("div", { class: "small muted" }, "كود " + (d.student.code || "—") + " · " + (d.student.department || ""))),
       el("button", { class: "btn sm line", onclick: () => sheet("البصمة والجهاز", enrolSheet(d)) }, d.enrolled ? "الجهاز ✓" : "فعّل البصمة")),
@@ -444,7 +446,7 @@ async function adminView() {
     el("button", { class: "btn sm " + (S.tab === k ? "" : "line"), onclick: () => { S.tab = k; render(); } }, l)));
   const body = el("div", {});
   v.replaceChildren(
-    demoOn ? el("div", { class: "banner" }, el("span", {}, "🧪"), el("span", { style: "flex:1" }, "البيانات اللي في النظام دلوقتي تجريبية (روستر وأسماء وهمية)."),
+    demoOn ? el("div", { class: "banner" }, el("span", { class: "chip warn", style: "flex:0 0 auto" }, "تجريبي"), el("span", { style: "flex:1" }, "البيانات اللي في النظام دلوقتي تجريبية (روستر وأسماء وهمية)."),
       el("button", { class: "btn sm line", onclick: resetDemo }, "رجّع البيانات التجريبية")) : null,
     el("div", { class: "card tight" }, bar),
     body);
@@ -500,15 +502,18 @@ function studentSheet(s, d) {
 function rosterTab(body, d) {
   const month = el("input", { type: "month", value: S.headDate ? S.headDate.slice(0, 7) : ymd(nowCairo()).slice(0, 7) });
   const dep = el("select", {}, el("option", { value: "" }, "كل الأقسام"), ...(d.departments || []).map(x => el("option", { value: x.id }, x.name)));
-  const file = el("input", { type: "file", accept: ".xlsx,.xls,.csv", onchange: e => importFile(e.target.files[0], month.value, dep.value) });
+  const fname = el("span", { class: "small muted" }, "اختار ملف الشيت");
+  const file = el("input", { type: "file", accept: ".xlsx,.xls,.csv", style: "display:none",
+    onchange: e => { fname.textContent = e.target.files[0]?.name || "اختار ملف الشيت"; importFile(e.target.files[0], month.value, dep.value); } });
   const prev = el("div", { class: "small muted" });
+  const picker = el("label", { class: "btn line", style: "cursor:pointer;margin:0" }, ico("upload"), fname, file);
   body.replaceChildren(
     el("div", { class: "card" },
       el("div", { style: "font-weight:700;margin-bottom:6px" }, "استيراد الروستر من الإكسيل"),
       el("p", { class: "small muted", style: "margin:0 0 10px" },
         "ارفع نفس شيت الروستر اللي بتستخدموه: صف فيه أرقام الأيام (١..٣١) وأسماء الطلبة في العمود الأول، والخلايا «ل» للشيفت الطويل و«ن» للشيفت الليلي."),
       el("div", { class: "row", style: "gap:8px;margin-bottom:8px" }, month, dep),
-      el("label", { class: "fld" }, "ملف الشيت"), file, prev),
+      el("label", { class: "fld" }, "ملف الشيت"), picker, prev),
     el("div", { class: "card tight" },
       el("div", { class: "small" }, "الاستيراد بيعمل الطلبة اللي مش موجودين وبيحدّث شيفتات الشهر. الاسم هو المفتاح، فخلي الأسماء زي ما هي.")));
 }
