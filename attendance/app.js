@@ -162,7 +162,7 @@ async function studentView() {
     el("div", { style: "height:12px" }),
     el("div", { class: "row between" },
       el("span", { class: shiftChip }, SHIFT[t.shift] || "—"),
-      t.starts ? el("span", { class: "small muted" }, fmtTime(t.starts) + " — " + fmtTime(t.ends)) : null),
+      t.starts && t.shift !== "none" ? el("span", { class: "small muted" }, fmtTime(t.starts) + " — " + fmtTime(t.ends)) : null),
     el("div", { style: "height:12px" }),
     t.check_in_at
       ? el("div", {},
@@ -277,9 +277,12 @@ async function headView() {
   catch (e) { return v.replaceChildren(el("div", { class: "card" }, e.message)); }
   const c = d.counts || {};
   const dateIn = el("input", { type: "date", value: d.date, onchange: e => { S.headDate = e.target.value; render(); } });
-  const depSel = el("select", { onchange: e => { S.headDept = e.target.value; render(); } },
-    el("option", { value: "" }, "كل الأقسام"),
-    ...(d.departments || []).map(x => el("option", { value: x.id, selected: String(x.id) === String(S.headDept || d.department || "") ? "" : null }, x.name)));
+  const fixedDept = S.me?.role === "head" && S.me?.department_id;
+  const depSel = fixedDept
+    ? el("div", { class: "chip sky", style: "padding:11px 14px;border-radius:12px" }, "قسمي: " + ((d.departments || []).find(x => x.id === S.me.department_id)?.name || ""))
+    : el("select", { onchange: e => { S.headDept = e.target.value; render(); } },
+        el("option", { value: "" }, "كل الأقسام"),
+        ...(d.departments || []).map(x => el("option", { value: x.id, selected: String(x.id) === String(S.headDept || "") ? "" : null }, x.name)));
 
   const rows = (d.rows || []);
   const order = { flagged: 0, late: 1, absent: 2, present: 3, off: 4 };

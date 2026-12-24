@@ -1,4 +1,4 @@
--- v2: in_now = still on the floor; realistic demo history
+-- applied last: dashboard v2 + demo seed
 create or replace function head_dashboard(p_token text, p_date date, p_dept int) returns jsonb
 language plpgsql security definer set search_path=public, extensions as $f$
 declare v users; d date; rows jsonb; cnt jsonb; deps jsonb;
@@ -44,9 +44,9 @@ end $f$;
 
 create or replace function seed_demo(p_token text) returns jsonb
 language plpgsql security definer set search_path=public, extensions as $f$
-declare v users; names text[]; unames text[]; nm text; i int:=0; sid uuid; dep int;
+declare v users; names text[]; unames text[]; i int:=0; sid uuid; dep int;
   deps text[]:=array['العناية المركزة','الاستقبال والطوارئ','الباطنة','الجراحة'];
-  day date; m0 date;
+  day date; m0 date; first_id uuid;
 begin
   v := auth_user(p_token);
   if v.id is null or v.role<>'admin' then return j_err('مش مسموح'); end if;
@@ -57,13 +57,14 @@ begin
   delete from departments where name <> all(deps) and true;
   insert into departments(name,sort) select x.n, x.o from unnest(deps) with ordinality x(n,o) on conflict (name) do nothing;
   insert into users(username,pw,role,name,department_id) values
-    ('head',extensions.crypt('demo1234',extensions.gen_salt('bf')),'head','أ. هدى عبد الرحمن',(select id from departments where name='العناية المركزة'))
-  on conflict (username) do update set pw=excluded.pw, name=excluded.name;
+    ('head',extensions.crypt('demo1234',extensions.gen_salt('bf')),'head','أ. هدى عبد الرحمن',null)
+  on conflict (username) do update set pw=excluded.pw, name=excluded.name, department_id=null;
   names := array['أحمد سامي','سارة عبد الله','مصطفى كامل','نور الهدى فتحي','محمود عزت','هدى رمضان','كريم الشاذلي','منة الله سيد','عمر فاروق','آية مصطفى','يوسف حمدي','دينا عادل','حسن صلاح','سلمى منير','طارق عبد العزيز','مي إبراهيم','رامي شوقي','إسراء جمال'];
   unames := array['ahmed','sara','mostafa','nour','mahmoud','hoda','karim','menna','omar','aya','youssef','dina','hassan','salma','tarek','mai','ramy','esraa'];
   for i in 1..array_length(names,1) loop
     dep := (select id from departments order by sort offset ((i-1)%4) limit 1);
     insert into students(name,code,department_id) values (names[i], 'N-'||lpad(i::text,3,'0'), dep) returning id into sid;
+    if i=1 then first_id := sid; end if;
     insert into users(username,pw,role,name,student_id,department_id)
       values (unames[i], extensions.crypt('demo1234',extensions.gen_salt('bf')),'student',names[i],sid,dep);
   end loop;
@@ -79,11 +80,15 @@ begin
       end if;
     end loop;
   end loop;
-  -- realistic history for the current month (before today)
+  -- first demo student always on a night shift today, so check-in can be tried live
+  insert into roster(student_id,work_date,shift,department_id)
+  select first_id, cairo_today(), 'night', department_id from students where id=first_id
+  on conflict (student_id,work_date) do update set shift='night';
+  -- realistic history for this month
   insert into attendance(student_id,work_date,shift,check_in_at,check_out_at,in_distance,status,flags,source,cred_id)
   select r.student_id, r.work_date, r.shift,
-    case when h%13=0 then null else base_in + make_interval(mins => (h%45)::int) end,
-    case when h%13=0 then null else base_out + make_interval(mins => (h%25)::int) end,
+    case when h%13=0 then null else c.base_in + make_interval(mins => (h%45)::int) end,
+    case when h%13=0 then null else c.base_out + make_interval(mins => (h%25)::int) end,
     25 + (h%110),
     case when h%13=0 then 'absent' when h%9=0 then 'late' when h%17=0 then 'flagged' else 'present' end,
     case when h%17=0 then '["outside_geofence"]'::jsonb when h%9=0 then '["late"]'::jsonb else '[]'::jsonb end,
@@ -99,16 +104,25 @@ begin
   where r.shift<>'off' and r.work_date < cairo_today()
     and date_trunc('month',r.work_date)=date_trunc('month',cairo_today())
   on conflict (student_id,work_date,shift) do nothing;
-  -- today: a few already on the floor
-  insert into attendance(student_id,work_date,shift,check_in_at,in_distance,status,flags,source,cred_id)
-  select r.student_id, r.work_date, r.shift, now() - make_interval(mins => (15 + (abs(hashtext(r.student_id::text))%40)::int)),
-    35 + (abs(hashtext(r.student_id::text))%60),
-    case when abs(hashtext(r.student_id::text))%11=0 then 'flagged' else 'present' end,
-    case when abs(hashtext(r.student_id::text))%11=0 then '["outside_geofence"]'::jsonb else '[]'::jsonb end,
+  -- today: day shifts finished, night shifts on the floor now
+  insert into attendance(student_id,work_date,shift,check_in_at,check_out_at,in_distance,status,flags,source,cred_id)
+  select r.student_id, r.work_date, r.shift,
+    c.base_in + make_interval(mins => (h%35)::int),
+    case when r.shift='long' then c.base_out + make_interval(mins => (h%20)::int) else null end,
+    30 + (h%90),
+    case when h%11=0 then 'flagged' else 'present' end,
+    case when h%11=0 then '["outside_geofence"]'::jsonb else '[]'::jsonb end,
     'webauthn','demo-cred'
   from roster r
-  where r.work_date=cairo_today() and r.shift='long'
-    and abs(hashtext(r.student_id::text))%3 <> 0
+  cross join lateral (
+    select abs(hashtext(r.student_id::text || r.work_date::text || 'x')) h,
+      case when r.shift='long' then (r.work_date + time '08:00') at time zone 'Africa/Cairo'
+           else (r.work_date + time '20:00') at time zone 'Africa/Cairo' end base_in,
+      case when r.shift='long' then (r.work_date + time '20:00') at time zone 'Africa/Cairo'
+           else ((r.work_date + 1) + time '08:00') at time zone 'Africa/Cairo' end base_out
+  ) c
+  where r.work_date=cairo_today() and r.shift<>'off' and r.student_id<>first_id
+    and abs(hashtext(r.student_id::text))%5 <> 0
   on conflict (student_id,work_date,shift) do nothing;
   insert into settings(key,value) values ('demo','{"on":true}') on conflict (key) do update set value=excluded.value;
   return j_ok(jsonb_build_object('students',(select count(*) from students),'roster',(select count(*) from roster),

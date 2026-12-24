@@ -83,7 +83,7 @@ begin
   select * into a from attendance where student_id=s.id and work_date=d order by check_in_at desc limit 1;
   select value into site from settings where key='site';
   select value into demo from settings where key='demo';
-  if ro.shift is not null then select * into b from _shift_bounds(ro.shift,d); end if;
+  select * into b from _shift_bounds(coalesce(ro.shift,'long'),d);
   select coalesce(jsonb_agg(x order by x->>'date'),'[]'::jsonb) into up from (
     select jsonb_build_object('date',r.work_date,'shift',r.shift,'dow',to_char(r.work_date,'Dy')) x
     from roster r where r.student_id=s.id and r.work_date between d and d+13) q;
