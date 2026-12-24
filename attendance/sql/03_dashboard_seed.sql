@@ -81,9 +81,14 @@ begin
     end loop;
   end loop;
   -- first demo student always on a night shift today, so check-in can be tried live
+  -- the first demo student always has a shift running right now, so check-in can be tried immediately
   insert into roster(student_id,work_date,shift,department_id)
-  select first_id, cairo_today(), 'night', department_id from students where id=first_id
-  on conflict (student_id,work_date) do update set shift='night';
+  select first_id,
+    case when extract(hour from (now() at time zone 'Africa/Cairo')) between 0 and 7 then cairo_today()-1 else cairo_today() end,
+    case when extract(hour from (now() at time zone 'Africa/Cairo')) between 8 and 19 then 'long' else 'night' end,
+    department_id
+  from students where id=first_id
+  on conflict (student_id,work_date) do update set shift=excluded.shift;
   -- realistic history for this month
   insert into attendance(student_id,work_date,shift,check_in_at,check_out_at,in_distance,status,flags,source,cred_id)
   select r.student_id, r.work_date, r.shift,
@@ -124,6 +129,8 @@ begin
   where r.work_date=cairo_today() and r.shift<>'off' and r.student_id<>first_id
     and abs(hashtext(r.student_id::text))%5 <> 0
   on conflict (student_id,work_date,shift) do nothing;
+  -- the first demo student starts with no attendance on the running shift, so the fingerprint can be tried live
+  delete from attendance where student_id=first_id and work_date >= cairo_today()-1;
   insert into settings(key,value) values ('demo','{"on":true}') on conflict (key) do update set value=excluded.value;
   return j_ok(jsonb_build_object('students',(select count(*) from students),'roster',(select count(*) from roster),
     'attendance',(select count(*) from attendance)));

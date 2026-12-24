@@ -212,10 +212,16 @@ async function studentView() {
         el("div", { class: "small muted" }, "توقيت القاهرة"))),
     el("div", { style: "height:12px" }),
     el("div", { class: "row between" },
-      el("span", { class: shiftChip }, SHIFT[t.shift] || "—"),
+      el("span", { class: shiftChip }, (t.active ? "" : "الجاي: ") + (SHIFT[t.shift] || "—")),
       t.starts && t.shift !== "none" ? el("span", { class: "small muted", dir: "ltr" }, fmtTime(t.starts) + " – " + fmtTime(t.ends)) : null),
     el("div", { style: "height:12px" }),
-    t.check_in_at
+    !t.active
+      ? el("div", { style: "background:#f7f9fc;border:1px dashed var(--line);border-radius:12px;padding:14px;text-align:center" },
+          el("div", { style: "font-weight:700" }, "مفيش شيفت جاري دلوقتي"),
+          el("div", { class: "small muted" },
+            t.starts ? "شيفتك الجاي " + DOWS[new Date(t.date + "T12:00:00").getDay()] + " " + fmtDate(t.date) + " الساعة " + fmtTime(t.starts)
+                     : "مفيش شيفتات جاية في الروستر"))
+      : t.check_in_at
       ? el("div", {},
           el("div", { class: "row between" },
             el("div", {}, el("div", { class: "small muted" }, "الحضور"), el("div", { style: "font-weight:700" }, fmtTime(t.check_in_at))),
