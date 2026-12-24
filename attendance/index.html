@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#162D57">
+<title>حضور امتياز التمريض</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="logo">🫆</div>
+    <div>
+      <h1 id="ttl">حضور امتياز التمريض</h1>
+      <div class="sub" id="sub">بالبصمة والموقع</div>
+    </div>
+    <div class="spacer"></div>
+    <button class="ghost hidden" id="out">خروج</button>
+  </header>
+  <main id="view"></main>
+  <nav class="tabs hidden" id="tabs"></nav>
+</div>
+<div class="sheet" id="sheet"><div class="inner" id="sheetin"></div></div>
+<div class="toast" id="toast"></div>
+<div id="printarea"></div>
+<script src="xlsx.min.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,118 @@
+-- v2: in_now = still on the floor; realistic demo history
+create or replace function head_dashboard(p_token text, p_date date, p_dept int) returns jsonb
+language plpgsql security definer set search_path=public, extensions as $f$
+declare v users; d date; rows jsonb; cnt jsonb; deps jsonb;
+begin
+  v := auth_user(p_token);
+  if v.id is null then return j_err('الجلسة انتهت'); end if;
+  if v.role not in ('head','admin') then return j_err('الحساب ده مش حساب رئيس تمريض'); end if;
+  d := coalesce(p_date, cairo_today());
+  if v.role='head' and v.department_id is not null then p_dept := v.department_id; end if;
+  select coalesce(jsonb_agg(x order by x->>'department', x->>'name'),'[]'::jsonb) into rows from (
+    select jsonb_build_object(
+      'student_id',s.id,'name',s.name,'code',s.code,'department',dep.name,
+      'shift',r.shift,'starts',b.starts,'ends',b.ends,
+      'in',to_char(a.check_in_at at time zone 'Africa/Cairo','HH24:MI'),
+      'out',to_char(a.check_out_at at time zone 'Africa/Cairo','HH24:MI'),
+      'status',coalesce(a.status, case when r.shift='off' then 'off' else 'absent' end),
+      'flags',coalesce(a.flags,'[]'::jsonb),
+      'distance',round(coalesce(a.in_distance,0)::numeric),
+      'minutes_late',case when a.check_in_at is null then null
+        else greatest(0,floor(extract(epoch from (a.check_in_at-b.starts))/60)::int) end,
+      'enrolled',exists(select 1 from credentials c where c.student_id=s.id),
+      'in_now',(a.check_in_at is not null and a.check_out_at is null),
+      'overdue_out',(a.check_in_at is not null and a.check_out_at is null and now() > b.ends)
+    ) x
+    from roster r join students s on s.id=r.student_id
+    left join departments dep on dep.id=s.department_id
+    left join attendance a on a.student_id=s.id and a.work_date=r.work_date and a.shift=r.shift
+    left join lateral _shift_bounds(r.shift,r.work_date) b on true
+    where r.work_date=d and (p_dept is null or s.department_id=p_dept)
+  ) q;
+  select jsonb_build_object(
+    'expected',count(*) filter (where x->>'shift'<>'off'),
+    'present',count(*) filter (where x->>'status'='present'),
+    'late',count(*) filter (where x->>'status'='late'),
+    'flagged',count(*) filter (where x->>'status'='flagged'),
+    'absent',count(*) filter (where x->>'status'='absent'),
+    'in_now',count(*) filter (where (x->>'in_now')::boolean)
+  ) into cnt from jsonb_array_elements(rows) as e(x);
+  select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name) order by sort),'[]'::jsonb) into deps from departments;
+  return j_ok(jsonb_build_object('date',d,'department',p_dept,'counts',cnt,'rows',rows,
+    'departments',deps,'server_time',now(),'demo',(select value from settings where key='demo')));
+end $f$;
+
+create or replace function seed_demo(p_token text) returns jsonb
+language plpgsql security definer set search_path=public, extensions as $f$
+declare v users; names text[]; unames text[]; nm text; i int:=0; sid uuid; dep int;
+  deps text[]:=array['العناية المركزة','الاستقبال والطوارئ','الباطنة','الجراحة'];
+  day date; m0 date;
+begin
+  v := auth_user(p_token);
+  if v.id is null or v.role<>'admin' then return j_err('مش مسموح'); end if;
+  delete from attendance where true; delete from roster where true; delete from credentials where true;
+  delete from challenges where true; delete from sessions where user_id<>v.id;
+  delete from users where (role='student' or (role='head' and username<>'head')) and true;
+  delete from students where true;
+  delete from departments where name <> all(deps) and true;
+  insert into departments(name,sort) select x.n, x.o from unnest(deps) with ordinality x(n,o) on conflict (name) do nothing;
+  insert into users(username,pw,role,name,department_id) values
+    ('head',extensions.crypt('demo1234',extensions.gen_salt('bf')),'head','أ. هدى عبد الرحمن',(select id from departments where name='العناية المركزة'))
+  on conflict (username) do update set pw=excluded.pw, name=excluded.name;
+  names := array['أحمد سامي','سارة عبد الله','مصطفى كامل','نور الهدى فتحي','محمود عزت','هدى رمضان','كريم الشاذلي','منة الله سيد','عمر فاروق','آية مصطفى','يوسف حمدي','دينا عادل','حسن صلاح','سلمى منير','طارق عبد العزيز','مي إبراهيم','رامي شوقي','إسراء جمال'];
+  unames := array['ahmed','sara','mostafa','nour','mahmoud','hoda','karim','menna','omar','aya','youssef','dina','hassan','salma','tarek','mai','ramy','esraa'];
+  for i in 1..array_length(names,1) loop
+    dep := (select id from departments order by sort offset ((i-1)%4) limit 1);
+    insert into students(name,code,department_id) values (names[i], 'N-'||lpad(i::text,3,'0'), dep) returning id into sid;
+    insert into users(username,pw,role,name,student_id,department_id)
+      values (unames[i], extensions.crypt('demo1234',extensions.gen_salt('bf')),'student',names[i],sid,dep);
+  end loop;
+  m0 := date_trunc('month',cairo_today())::date;
+  for day in select generate_series(m0, (m0 + interval '2 month')::date - 1, interval '1 day')::date loop
+    if extract(dow from day)=5 then continue; end if;
+    for sid in select id from students loop
+      if abs(hashtext(sid::text || day::text)) % 10 < 8 then
+        insert into roster(student_id,work_date,shift,department_id)
+        select sid, day, case when abs(hashtext(sid::text||day::text))%3=0 then 'night' else 'long' end,
+               s.department_id from students s where s.id=sid
+        on conflict (student_id,work_date) do nothing;
+      end if;
+    end loop;
+  end loop;
+  -- realistic history for the current month (before today)
+  insert into attendance(student_id,work_date,shift,check_in_at,check_out_at,in_distance,status,flags,source,cred_id)
+  select r.student_id, r.work_date, r.shift,
+    case when h%13=0 then null else base_in + make_interval(mins => (h%45)::int) end,
+    case when h%13=0 then null else base_out + make_interval(mins => (h%25)::int) end,
+    25 + (h%110),
+    case when h%13=0 then 'absent' when h%9=0 then 'late' when h%17=0 then 'flagged' else 'present' end,
+    case when h%17=0 then '["outside_geofence"]'::jsonb when h%9=0 then '["late"]'::jsonb else '[]'::jsonb end,
+    'webauthn','demo-cred'
+  from roster r
+  cross join lateral (
+    select abs(hashtext(r.student_id::text || r.work_date::text)) h,
+      case when r.shift='long' then (r.work_date + time '08:00') at time zone 'Africa/Cairo'
+           else (r.work_date + time '20:00') at time zone 'Africa/Cairo' end base_in,
+      case when r.shift='long' then (r.work_date + time '20:00') at time zone 'Africa/Cairo'
+           else ((r.work_date + 1) + time '08:00') at time zone 'Africa/Cairo' end base_out
+  ) c
+  where r.shift<>'off' and r.work_date < cairo_today()
+    and date_trunc('month',r.work_date)=date_trunc('month',cairo_today())
+  on conflict (student_id,work_date,shift) do nothing;
+  -- today: a few already on the floor
+  insert into attendance(student_id,work_date,shift,check_in_at,in_distance,status,flags,source,cred_id)
+  select r.student_id, r.work_date, r.shift, now() - make_interval(mins => (15 + (abs(hashtext(r.student_id::text))%40)::int)),
+    35 + (abs(hashtext(r.student_id::text))%60),
+    case when abs(hashtext(r.student_id::text))%11=0 then 'flagged' else 'present' end,
+    case when abs(hashtext(r.student_id::text))%11=0 then '["outside_geofence"]'::jsonb else '[]'::jsonb end,
+    'webauthn','demo-cred'
+  from roster r
+  where r.work_date=cairo_today() and r.shift='long'
+    and abs(hashtext(r.student_id::text))%3 <> 0
+  on conflict (student_id,work_date,shift) do nothing;
+  insert into settings(key,value) values ('demo','{"on":true}') on conflict (key) do update set value=excluded.value;
+  return j_ok(jsonb_build_object('students',(select count(*) from students),'roster',(select count(*) from roster),
+    'attendance',(select count(*) from attendance)));
+end $f$;
+
+grant execute on all functions in schema public to anon, authenticated;

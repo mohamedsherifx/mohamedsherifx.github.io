@@ -1,0 +1,670 @@
+/* حضور امتياز التمريض — app */
+const CFG = { url: "https://spdmuukgbdkzqpepqmhs.supabase.co", anon: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNwZG11dWtnYmRrenFwZXBxbWhzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgxNDEwMzUsImV4cCI6MjExMzcxNzAzNX0.Qmfo_Z-i8kZPlQJPqCSvIxpC2f0EtOhCuGpsciXDD6U" };
+const TZ = "Africa/Cairo";
+const $ = (s, r = document) => r.querySelector(s);
+const el = (t, a = {}, ...kids) => {
+  const n = document.createElement(t);
+  for (const k in a) {
+    if (k === "class") n.className = a[k];
+    else if (k === "html") n.innerHTML = a[k];
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), a[k]);
+    else if (a[k] !== null && a[k] !== undefined) n.setAttribute(k, a[k]);
+  }
+  kids.flat().forEach(k => n.append(k?.nodeType ? k : document.createTextNode(k ?? "")));
+  return n;
+};
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pad = n => String(n).padStart(2, "0");
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const nowCairo = () => new Date(new Date().toLocaleString("en-US", { timeZone: TZ }));
+const fmtTime = iso => iso ? new Date(iso).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }) : "—";
+const fmtDate = iso => iso ? new Date(iso).toLocaleDateString("ar-EG", { timeZone: TZ, day: "numeric", month: "long" }) : "—";
+const DOW = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const SHIFT = { long: "شفت طويل", night: "شفت ليلي", off: "راحة", none: "مفيش شيفت" };
+
+const S = { token: localStorage.getItem("att.token") || "", me: null, tab: "", timer: null, headDate: "", headDept: "" };
+
+/* ---------- api ---------- */
+async function rpc(fn, params = {}) {
+  const r = await fetch(`${CFG.url}/rest/v1/rpc/${fn}`, {
+    method: "POST",
+    headers: { apikey: CFG.anon, Authorization: `Bearer ${CFG.anon}`, "Content-Type": "application/json" },
+    body: JSON.stringify(params)
+  });
+  let j;
+  try { j = await r.json(); } catch { throw new Error("مشكلة في الاتصال بالسيرفر"); }
+  if (!r.ok) throw new Error(j.message || j.error || "خطأ في السيرفر");
+  if (j && j.ok === false) throw new Error(j.error || "حصلت مشكلة");
+  return j;
+}
+const call = (fn, extra = {}) => rpc(fn, { p_token: S.token, ...extra });
+
+function toast(msg, bad) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.className = "toast on" + (bad ? " err" : "");
+  clearTimeout(t._t);
+  t._t = setTimeout(() => (t.className = "toast"), bad ? 4200 : 2600);
+}
+function sheet(title, node) {
+  const s = $("#sheet");
+  $("#sheetin").replaceChildren(el("h3", {}, title), node);
+  s.classList.add("on");
+  s.onclick = e => { if (e.target === s) s.classList.remove("on"); };
+}
+const closeSheet = () => $("#sheet").classList.remove("on");
+
+/* ---------- base64url ---------- */
+const b64e = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const b64d = s => { const b = atob(s.replace(/-/g, "+").replace(/_/g, "/")); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+
+/* ---------- auth ---------- */
+async function login(user, pass) {
+  const r = await rpc("app_login", { p_username: user, p_password: pass });
+  S.token = r.token; localStorage.setItem("att.token", r.token);
+  S.me = r; S.tab = "";
+  render();
+}
+function logout() {
+  call("app_logout").catch(() => {});
+  S.token = ""; S.me = null; localStorage.removeItem("att.token");
+  clearInterval(S.timer); render();
+}
+
+function loginView() {
+  const u = el("input", { placeholder: "اسم المستخدم", autocomplete: "username", inputmode: "text" });
+  const p = el("input", { type: "password", placeholder: "كلمة المرور", autocomplete: "current-password" });
+  const go = async () => {
+    if (!u.value.trim() || !p.value) return toast("اكتب اسم المستخدم وكلمة المرور", 1);
+    goBtn.disabled = true;
+    try { await login(u.value.trim(), p.value); } catch (e) { toast(e.message, 1); } finally { goBtn.disabled = false; }
+  };
+  const goBtn = el("button", { class: "btn", onclick: go }, "دخول");
+  p.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
+  const demo = el("div", { class: "card tight" },
+    el("div", { class: "small muted", style: "margin-bottom:6px" }, "حسابات تجريبية للتجربة (كلمة المرور demo1234):"),
+    el("div", { class: "row", style: "gap:6px;flex-wrap:wrap" },
+      el("button", { class: "chip sky", onclick: () => { u.value = "ahmed"; p.value = "demo1234"; go(); } }, "طالب"),
+      el("button", { class: "chip sky", onclick: () => { u.value = "head"; p.value = "demo1234"; go(); } }, "رئيس التمريض"),
+      el("button", { class: "chip sky", onclick: () => { u.value = "admin"; p.value = "demo1234"; go(); } }, "الإدارة")));
+  return el("div", {},
+    el("div", { class: "card" },
+      el("div", { class: "center", style: "margin-bottom:14px" },
+        el("div", { style: "font-size:38px" }, "🫆"),
+        el("div", { style: "font-weight:700;font-size:17px" }, "حضور امتياز التمريض"),
+        el("div", { class: "small muted" }, "بصمة الموبايل + الموقع، بدل ورقة الحضور")),
+      el("label", { class: "fld" }, "اسم المستخدم"), u,
+      el("div", { style: "height:10px" }),
+      el("label", { class: "fld" }, "كلمة المرور"), p,
+      el("div", { style: "height:14px" }), goBtn),
+    demo,
+    el("div", { class: "foot" }, "الحضور بيتسجل من موبايلك انت، والملف كله على سيرفر آمن."));
+}
+
+/* ---------- webauthn ---------- */
+async function ensureEnrolled() {
+  const ch = await call("wa_challenge", { p_kind: "enroll" });
+  const uid = crypto.getRandomValues(new Uint8Array(16));
+  const cred = await navigator.credentials.create({
+    publicKey: {
+      challenge: b64d(ch.challenge),
+      rp: { id: ch.rp_id, name: "حضور امتياز التمريض" },
+      user: { id: uid, name: S.me.name || "student", displayName: S.me.name || "student" },
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "preferred" },
+      timeout: 60000, attestation: "none"
+    }
+  });
+  await call("wa_enroll", { p_cred_id: b64e(cred.rawId), p_label: (navigator.userAgentData?.platform || navigator.platform || "جهاز") });
+  toast("تم تفعيل البصمة على الجهاز");
+}
+
+function geo() {
+  return new Promise((res, rej) => {
+    if (!navigator.geolocation) return rej(new Error("الموبايل مش بيدعم تحديد الموقع"));
+    navigator.geolocation.getCurrentPosition(
+      p => res({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }),
+      e => rej(new Error(e.code === 1 ? "لازم تسمح بالوصول للموقع عشان تسجل حضور" : "مش قادر أحدد موقعك، جرّب تاني")),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 20000 }
+    );
+  });
+}
+
+async function bio(kind) {
+  const ch = await call("wa_challenge", { p_kind: kind });
+  if (!ch.cred_ids || !ch.cred_ids.length) throw new Error("__ENROLL__");
+  const allow = ch.cred_ids.map(id => ({ type: "public-key", id: b64d(id) }));
+  const a = await navigator.credentials.get({
+    publicKey: { challenge: b64d(ch.challenge), rpId: ch.rp_id, allowCredentials: allow, userVerification: "required", timeout: 60000 }
+  });
+  return { cred_id: b64e(a.rawId), client: b64e(a.response.clientDataJSON), auth: b64e(a.response.authenticatorData) };
+}
+
+/* ---------- student ---------- */
+async function studentView() {
+  const v = $("#view");
+  v.replaceChildren(el("div", { class: "card center" }, el("div", { class: "muted small" }, "بنحمّل…")));
+  let d;
+  try { d = await call("student_home"); } catch (e) { return v.replaceChildren(el("div", { class: "card" }, e.message)); }
+  const t = d.today, c = d.month;
+  const cairo = nowCairo();
+  const shiftChip = { long: "chip sky", night: "chip", off: "chip", none: "chip" }[t.shift] || "chip";
+  const statusChip = { present: ["ok", "حاضر"], late: ["warn", "متأخر"], flagged: ["bad", "محتاج مراجعة"], absent: ["bad", "غايب"] }[t.status];
+
+  const todayCard = el("div", { class: "card" },
+    el("div", { class: "row between" },
+      el("div", {},
+        el("div", { class: "small muted" }, DOW[cairo.getDay()] + " " + cairo.toLocaleDateString("ar-EG", { day: "numeric", month: "long" })),
+        el("div", { style: "font-weight:700;font-size:17px;margin-top:2px" }, d.student.name),
+        el("div", { class: "small muted" }, d.student.department || "—")),
+      el("div", { class: "center" }, el("div", { class: "big-clock" }, pad(cairo.getHours()) + ":" + pad(cairo.getMinutes())),
+        el("div", { class: "small muted" }, "توقيت القاهرة"))),
+    el("div", { style: "height:12px" }),
+    el("div", { class: "row between" },
+      el("span", { class: shiftChip }, SHIFT[t.shift] || "—"),
+      t.starts ? el("span", { class: "small muted" }, fmtTime(t.starts) + " — " + fmtTime(t.ends)) : null),
+    el("div", { style: "height:12px" }),
+    t.check_in_at
+      ? el("div", {},
+          el("div", { class: "row between" },
+            el("div", {}, el("div", { class: "small muted" }, "الحضور"), el("div", { style: "font-weight:700" }, fmtTime(t.check_in_at))),
+            el("div", {}, el("div", { class: "small muted" }, "الانصراف"), el("div", { style: "font-weight:700" }, t.check_out_at ? fmtTime(t.check_out_at) : "—"))),
+          el("div", { style: "height:10px" }),
+          el("div", { class: "row", style: "gap:6px;flex-wrap:wrap" },
+            statusChip ? el("span", { class: "chip " + statusChip[0] }, statusChip[1]) : null,
+            t.in_distance ? el("span", { class: "chip" }, "المسافة " + t.in_distance + " م") : null,
+            (t.flags || []).includes("outside_geofence") ? el("span", { class: "chip bad" }, "بره نطاق المستشفى") : null,
+            (t.flags || []).includes("late") ? el("span", { class: "chip warn" }, "متأخر") : null),
+          t.check_out_at ? null : el("div", { style: "height:12px" }),
+          t.check_out_at ? null : el("button", { class: "btn line", onclick: ev => doMark("check_out", ev.currentTarget) }, "تسجيل الانصراف 🚪"))
+      : el("button", { class: "btn sky", onclick: ev => doMark("check_in", ev.currentTarget) },
+          d.enrolled ? "سجّل الحضور بالبصمة 🫆" : "فعّل البصمة وسجّل الحضور 🫆"),
+    el("div", { class: "small muted center", style: "margin-top:9px" }, "📌 " + (d.site_name || "موقع المستشفى") + " · لازم تكون في المكان عشان التسجيل يعدي"));
+
+  const stats = el("div", { class: "stats", style: "margin-bottom:4px" },
+    stat("متوقع", c.expected, ""), stat("حضر", c.present, "p"), stat("متأخر", c.late, "l"), stat("غايب", c.absent, "f"));
+
+  const days = el("div", { class: "day" });
+  (d.upcoming || []).forEach(u => {
+    const dt = new Date(u.date + "T12:00:00");
+    days.append(el("div", { class: "d " + (u.shift || "off") + (u.date === t.date ? " today" : "") },
+      el("div", { class: "small" }, DOW[dt.getDay()].slice(0, 3)), el("b", {}, dt.getDate()),
+      el("div", { class: "small", style: "font-size:10px" }, u.shift === "long" ? "طويل" : u.shift === "night" ? "ليلي" : "راحة")));
+  });
+
+  const hist = el("div", { class: "card tight" });
+  if (!(d.history || []).length) hist.append(el("div", { class: "small muted" }, "مفيش سجل لسه."));
+  (d.history || []).slice(0, 10).forEach(h => {
+    const st = { present: ["ok", "حاضر"], late: ["warn", "متأخر"], flagged: ["bad", "مراجعة"], absent: ["bad", "غايب"] }[h.status] || ["", h.status];
+    hist.append(el("div", { class: "item" },
+      el("span", { class: "dot " + st[0] }),
+      el("div", { class: "nm" }, el("b", {}, fmtDate(h.date)), el("span", {}, (SHIFT[h.shift] || "") + " · " + h.in + (h.out !== "—" ? " → " + h.out : ""))),
+      el("span", { class: "chip " + st[0] }, st[1])));
+  });
+
+  v.replaceChildren(
+    el("div", { class: "card", style: "display:flex;gap:10px;align-items:center;padding:11px 14px" },
+      el("div", { style: "font-size:22px" }, "🎓"),
+      el("div", { style: "flex:1" }, el("div", { style: "font-weight:700" }, "أهلاً " + d.student.name.split(" ")[0]),
+        el("div", { class: "small muted" }, "كود " + (d.student.code || "—") + " · " + (d.student.department || ""))),
+      el("button", { class: "btn sm line", onclick: () => sheet("البصمة والجهاز", enrolSheet(d)) }, d.enrolled ? "الجهاز ✓" : "فعّل البصمة")),
+    todayCard,
+    el("h2", { class: "sec" }, "الشهر ده"), stats,
+    el("h2", { class: "sec" }, "الشيفتات الجاية"),
+    el("div", { class: "card tight" }, days),
+    el("h2", { class: "sec" }, "سجلي"), hist,
+    el("div", { class: "foot" }, "التسجيل محتاج البصمة والموقع مع بعض. لو حصلت مشكلة كلم رئيس التمريض."));
+}
+
+function stat(l, n, k) { return el("div", { class: "stat " + k }, el("b", {}, n ?? 0), el("span", {}, l)); }
+
+function enrolSheet(d) {
+  const box = el("div", { class: "stack" });
+  box.append(el("p", { class: "small muted", style: "margin:0" },
+    "البصمة بتتربط بالجهاز ده مرة واحدة. بعد كده كل تسجيل حضور بيتأكد ببصمة الموبايل نفسها، ومحدش يقدر يسجل من موبايل تاني."));
+  box.append(el("button", {
+    class: "btn", onclick: async ev => {
+      ev.currentTarget.disabled = true;
+      try { await ensureEnrolled(); closeSheet(); render(); } catch (e) { toast(friendly(e), 1); ev.currentTarget.disabled = false; }
+    }
+  }, "فعّل البصمة على الجهاز ده"));
+  if (d.enrolled) box.append(el("button", {
+    class: "btn danger", onclick: async () => {
+      if (!confirm("تحذف البصمة المسجلة؟ هتحتاج تفعّلها تاني.")) return;
+      await call("wa_forget"); closeSheet(); render();
+    }
+  }, "احذف البصمة من الحساب"));
+  box.append(el("div", { class: "small muted" }, "على الآيفون: لازم تفتح الصفحة من Safari أو Chrome وتسجل البصمة/الوش من إعدادات الجهاز الأول."));
+  return box;
+}
+
+function friendly(e) {
+  const n = e?.name || "";
+  if (n === "NotAllowedError") return "البصمة اتلغت أو مرفوضة، جرّب تاني";
+  if (n === "InvalidStateError") return "الجهاز ده متسجل بالفعل";
+  if (n === "SecurityError") return "المتصفح مش سامح بالبصمة على الصفحة دي";
+  return e?.message || "حصلت مشكلة";
+}
+
+async function doMark(kind, btn) {
+  const label = kind === "check_in" ? "الحضور" : "الانصراف";
+  btn.disabled = true; const old = btn.textContent; btn.textContent = "بيتأكد من البصمة…";
+  try {
+    const pos = await geo();
+    btn.textContent = "بيتأكد من البصمة…";
+    const b = await bio(kind);
+    btn.textContent = "بيسجل…";
+    const r = await call(kind, {
+      p_cred_id: b.cred_id, p_client_data: b.client, p_auth_data: b.auth,
+      p_lat: pos.lat, p_lng: pos.lng, p_acc: pos.acc
+    });
+    toast(`تم تسجيل ${label} الساعة ${fmtTime(r.at)}` + (r.distance ? ` · المسافة ${r.distance} م` : ""));
+    if ((r.flags || []).includes("outside_geofence")) toast("تنبيه: موقعك بعيد عن المستشفى، التسجيل اتسجل كمحتاج مراجعة", 1);
+    await render();
+  } catch (e) {
+    if (e.message === "__ENROLL__") { toast("لازم تفعّل البصمة الأول"); sheet("البصمة والجهاز", enrolSheet({ enrolled: false })); }
+    else toast(friendly(e), 1);
+  } finally { btn.disabled = false; btn.textContent = old; }
+}
+
+/* ---------- head nurse ---------- */
+async function headView() {
+  const v = $("#view");
+  if (!S.headDate) S.headDate = ymd(nowCairo());
+  v.replaceChildren(el("div", { class: "card center" }, el("div", { class: "muted small" }, "بنحمّل اللوحة…")));
+  let d;
+  try { d = await call("head_dashboard", { p_date: S.headDate, p_dept: S.headDept ? +S.headDept : null }); }
+  catch (e) { return v.replaceChildren(el("div", { class: "card" }, e.message)); }
+  const c = d.counts || {};
+  const dateIn = el("input", { type: "date", value: d.date, onchange: e => { S.headDate = e.target.value; render(); } });
+  const depSel = el("select", { onchange: e => { S.headDept = e.target.value; render(); } },
+    el("option", { value: "" }, "كل الأقسام"),
+    ...(d.departments || []).map(x => el("option", { value: x.id, selected: String(x.id) === String(S.headDept || d.department || "") ? "" : null }, x.name)));
+
+  const rows = (d.rows || []);
+  const order = { flagged: 0, late: 1, absent: 2, present: 3, off: 4 };
+  rows.sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || a.name.localeCompare(b.name, "ar"));
+
+  const list = el("div", { class: "card tight" });
+  if (!rows.length) list.append(el("div", { class: "small muted" }, "مفيش روستر في اليوم ده."));
+  const ST = { present: ["ok", "حاضر"], late: ["warn", "متأخر"], flagged: ["bad", "مراجعة"], absent: ["bad", "غايب"], off: ["", "راحة"] };
+  rows.forEach(r => {
+    const st = ST[r.status] || ["", r.status];
+    list.append(el("div", { class: "item", onclick: () => headSheet(r, d) },
+      el("span", { class: "dot " + st[0] }),
+      el("div", { class: "nm" },
+        el("b", {}, r.name),
+        el("span", {}, (r.department || "") + " · " + (SHIFT[r.shift] || "") + (r.in && r.in !== "—" ? " · دخل " + r.in : "") + (r.out && r.out !== "—" ? " · خرج " + r.out : ""))),
+      el("span", { class: "chip " + st[0] }, st[1]),
+      r.in_now ? el("span", { class: "chip sky" }, "داخل") : null));
+  });
+
+  const exportBar = el("div", { class: "row", style: "gap:8px;margin-top:4px" },
+    el("button", { class: "btn line sm", style: "flex:1", onclick: () => exportCSV(d) }, "⬇️ Excel"),
+    el("button", { class: "btn line sm", style: "flex:1", onclick: () => printReport(d) }, "🖨️ تقرير PDF"),
+    el("button", { class: "btn sm", style: "flex:0 0 auto", onclick: render }, "🔄"));
+
+  v.replaceChildren(
+    el("div", { class: "banner" }, el("span", {}, "⏱️"), el("span", {}, "اللوحة بتتحدث لوحدها كل ٢٠ ثانية · آخر تحديث " + new Date().toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }))),
+    el("div", { class: "card" },
+      el("div", { class: "row", style: "gap:8px" }, dateIn, depSel),
+      el("div", { style: "height:12px" }),
+      el("div", { class: "stats" },
+        stat("متوقع", c.expected, ""), stat("حضر", c.present, "p"), stat("متأخر", c.late, "l"), stat("مراجعة", c.flagged, "f")),
+      el("div", { style: "height:8px" }),
+      el("div", { class: "row between small" },
+        el("span", { class: "chip sky" }, "داخل الشيفت دلوقتي: " + (c.in_now ?? 0)),
+        el("span", { class: "chip bad" }, "غايب: " + (c.absent ?? 0))),
+      el("div", { style: "height:10px" }), exportBar),
+    el("h2", { class: "sec" }, "الطلبة — " + DOW[new Date(d.date + "T12:00:00").getDay()] + " " + fmtDate(d.date)),
+    list,
+    el("div", { class: "foot" }, "دوس على أي طالب تشوف تفاصيله أو تعدّل حالته."));
+}
+
+function headSheet(r, d) {
+  const box = el("div", { class: "stack" });
+  const line = (k, v) => el("div", { class: "row between" }, el("span", { class: "small muted" }, k), el("span", { style: "font-weight:700" }, v ?? "—"));
+  box.append(
+    line("القسم", r.department), line("الشيفت", SHIFT[r.shift]),
+    line("بداية الشيفت", fmtTime(r.starts)), line("الحضور", r.in), line("الانصراف", r.out),
+    line("المسافة عن المستشفى", r.distance ? r.distance + " م" : "—"),
+    line("التأخير", r.minutes_late != null ? r.minutes_late + " دقيقة" : "—"),
+    line("البصمة", r.enrolled ? "مفعّلة على جهاز" : "لسه مش مفعّلة"),
+    (r.flags || []).length ? el("div", { class: "row", style: "gap:6px;flex-wrap:wrap" },
+      ...r.flags.map(f => el("span", { class: "chip bad" }, f === "outside_geofence" ? "بره النطاق" : f === "late" ? "متأخر" : f === "low_gps_accuracy" ? "دقة موقع ضعيفة" : f))) : null);
+  box.append(el("div", { style: "height:6px" }));
+  box.append(el("button", {
+    class: "btn line", onclick: async () => {
+      try { await call("admin_set_attendance", { p_student: r.student_id, p_date: d.date, p_shift: r.shift === "off" ? "long" : r.shift, p_status: "present", p_note: "اعتماد رئيس التمريض" }); toast("تم الاعتماد كحضور"); closeSheet(); render(); }
+      catch (e) { toast(e.message, 1); }
+    }
+  }, "اعتمد الحضور يدوي"));
+  box.append(el("button", {
+    class: "btn danger", onclick: async () => {
+      if (!confirm("تسجله غايب؟")) return;
+      try { await call("admin_set_attendance", { p_student: r.student_id, p_date: d.date, p_shift: r.shift === "off" ? "long" : r.shift, p_status: "absent", p_note: "تسجيل غياب يدوي" }); toast("اتسجل غايب"); closeSheet(); render(); }
+      catch (e) { toast(e.message, 1); }
+    }
+  }, "سجّل غياب"));
+  sheet(r.name, box);
+}
+
+/* ---------- export ---------- */
+async function monthData(d) {
+  const from = d.date.slice(0, 7) + "-01";
+  const to = new Date(new Date(from + "T12:00:00").getFullYear(), new Date(from + "T12:00:00").getMonth() + 1, 0);
+  return call("head_month", { p_from: from, p_to: ymd(to), p_dept: S.headDept ? +S.headDept : null });
+}
+
+function csvCell(v) { const s = String(v ?? ""); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+function toCSV(rows) { return "\ufeff" + rows.map(r => r.map(csvCell).join(",")).join("\r\n"); }
+function download(name, text, type = "text/csv;charset=utf-8") {
+  const a = el("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+  document.body.append(a); a.click(); a.remove();
+}
+
+async function exportCSV(d) {
+  toast("بنجهز التقرير…");
+  let m;
+  try { m = await monthData(d); } catch (e) { return toast(e.message, 1); }
+  const out = [];
+  out.push([m.org || "حضور امتياز التمريض"]);
+  out.push(["القسم", m.dept_name || "كل الأقسام"]);
+  out.push(["الشهر", d.date.slice(0, 7)]);
+  out.push([]);
+  out.push(["الاسم", "الكود", "القسم", "أيام متوقعة", "حضر", "متأخر", "محتاج مراجعة", "غايب", "ساعات"]);
+  (m.summary || []).forEach(s => out.push([s.name, s.code, s.department, s.expected, s.present, s.late, s.flagged, s.absent, s.hours]));
+  out.push([]);
+  out.push(["التاريخ", "الاسم", "الكود", "القسم", "الشيفت", "الحالة", "الحضور", "الانصراف", "المسافة (م)", "ملاحظات"]);
+  (m.days || []).forEach(x => out.push([x.date, x.name, x.code, x.department, SHIFT[x.shift] || x.shift,
+    ({ present: "حاضر", late: "متأخر", flagged: "مراجعة", absent: "غايب", off: "راحة" }[x.status] || x.status),
+    x.in, x.out, x.distance, (x.flags || []).map(f => f === "outside_geofence" ? "بره النطاق" : f === "late" ? "متأخر" : f).join(" | ")]));
+  download(`attendance-${d.date.slice(0, 7)}.csv`, toCSV(out));
+  toast("التقرير اتنزل، افتحه في Excel");
+}
+
+async function printReport(d) {
+  toast("بنجهز التقرير…");
+  let m;
+  try { m = await monthData(d); } catch (e) { return toast(e.message, 1); }
+  const pa = $("#printarea");
+  const th = t => `<th>${esc(t)}</th>`;
+  pa.innerHTML = `
+  <div style="padding:10px 4px;font-family:'PlexAr',sans-serif;direction:rtl">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #162D57;padding-bottom:8px;margin-bottom:12px">
+      <div><div style="font-size:18px;font-weight:700;color:#162D57">${esc(m.org || "حضور امتياز التمريض")}</div>
+      <div style="font-size:12px;color:#555">تقرير حضور الشهر — ${esc(m.dept_name || "كل الأقسام")} — ${esc(d.date.slice(0, 7))}</div></div>
+      <div style="font-size:11px;color:#555;text-align:left">اتطبع: ${new Date().toLocaleDateString("ar-EG", { timeZone: TZ })}<br>${esc(d.date.slice(0, 7))}</div>
+    </div>
+    <table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:16px">
+      <thead><tr style="background:#eef4fb;color:#162D57">${["الاسم", "الكود", "القسم", "متوقع", "حضر", "متأخر", "مراجعة", "غايب", "ساعات"].map(th).join("")}</tr></thead>
+      <tbody>${(m.summary || []).map(s => `<tr><td style="border-bottom:1px solid #ddd;padding:4px">${esc(s.name)}</td><td style="border-bottom:1px solid #ddd;padding:4px">${esc(s.code || "")}</td><td style="border-bottom:1px solid #ddd;padding:4px">${esc(s.department || "")}</td><td style="border-bottom:1px solid #ddd;padding:4px;text-align:center">${s.expected}</td><td style="border-bottom:1px solid #ddd;padding:4px;text-align:center">${s.present}</td><td style="border-bottom:1px solid #ddd;padding:4px;text-align:center">${s.late}</td><td style="border-bottom:1px solid #ddd;padding:4px;text-align:center">${s.flagged}</td><td style="border-bottom:1px solid #ddd;padding:4px;text-align:center">${s.absent}</td><td style="border-bottom:1px solid #ddd;padding:4px;text-align:center">${s.hours}</td></tr>`).join("")}</tbody>
+    </table>
+    <div style="font-size:13px;font-weight:700;color:#162D57;margin:10px 0 6px">تفصيل يوم بيوم</div>
+    <table style="width:100%;border-collapse:collapse;font-size:10px">
+      <thead><tr style="background:#eef4fb;color:#162D57">${["التاريخ", "الاسم", "الشيفت", "الحالة", "حضور", "انصراف", "المسافة"].map(th).join("")}</tr></thead>
+      <tbody>${(m.days || []).filter(x => x.shift !== "off").map(x => `<tr><td style="border-bottom:1px solid #eee;padding:3px">${esc(x.date)}</td><td style="border-bottom:1px solid #eee;padding:3px">${esc(x.name)}</td><td style="border-bottom:1px solid #eee;padding:3px">${esc(SHIFT[x.shift] || x.shift)}</td><td style="border-bottom:1px solid #eee;padding:3px">${esc({ present: "حاضر", late: "متأخر", flagged: "مراجعة", absent: "غايب" }[x.status] || x.status)}</td><td style="border-bottom:1px solid #eee;padding:3px">${esc(x.in || "—")}</td><td style="border-bottom:1px solid #eee;padding:3px">${esc(x.out || "—")}</td><td style="border-bottom:1px solid #eee;padding:3px">${esc(x.distance)}</td></tr>`).join("")}</tbody>
+    </table>
+    <div style="margin-top:14px;font-size:10px;color:#666;border-top:1px solid #ccc;padding-top:6px">
+      الحضور مسجل بالبصمة والموقع الجغرافي. أي تسجيل خارج نطاق المستشفى أو بدون بصمة معتمد يظهر بحالة «مراجعة».
+      <div style="margin-top:18px">توقيع رئيس التمريض: ..............................</div>
+    </div>
+  </div>`;
+  document.body.classList.add("printing");
+  window.print();
+  setTimeout(() => document.body.classList.remove("printing"), 800);
+}
+
+/* ---------- admin ---------- */
+async function adminView() {
+  const v = $("#view");
+  v.replaceChildren(el("div", { class: "card center" }, el("div", { class: "muted small" }, "بنحمّل…")));
+  let d;
+  try { d = await call("admin_data"); } catch (e) { return v.replaceChildren(el("div", { class: "card" }, e.message)); }
+  const demoOn = !!(d.demo && d.demo.on);
+  const tabs = [["students", "الطلبة"], ["roster", "الروستر"], ["staff", "الحسابات"], ["settings", "الإعدادات"]];
+  const bar = el("div", { class: "day", style: "gap:6px" }, ...tabs.map(([k, l]) =>
+    el("button", { class: "btn sm " + (S.tab === k ? "" : "line"), onclick: () => { S.tab = k; render(); } }, l)));
+  const body = el("div", {});
+  v.replaceChildren(
+    demoOn ? el("div", { class: "banner" }, el("span", {}, "🧪"), el("span", { style: "flex:1" }, "البيانات اللي في النظام دلوقتي تجريبية (روستر وأسماء وهمية)."),
+      el("button", { class: "btn sm line", onclick: resetDemo }, "رجّع البيانات التجريبية")) : null,
+    el("div", { class: "card tight" }, bar),
+    body);
+
+  if (S.tab === "roster" || S.tab === "") return rosterTab(body, d);
+  if (S.tab === "staff") return staffTab(body, d);
+  if (S.tab === "settings") return settingsTab(body, d);
+  return studentsTab(body, d);
+}
+
+function studentsTab(body, d) {
+  const list = el("div", { class: "card tight" });
+  (d.students || []).forEach(s => list.append(el("div", { class: "item", onclick: () => studentSheet(s, d) },
+    el("span", { class: "dot " + (s.enrolled ? "ok" : "") }),
+    el("div", { class: "nm" }, el("b", {}, s.name), el("span", {}, (s.code || "") + " · " + (s.department || "") + " · " + (s.username || ""))),
+    el("span", { class: "chip " + (s.enrolled ? "ok" : "") }, s.enrolled ? "بصمة ✓" : "لسه"))));
+  body.replaceChildren(
+    el("div", { class: "row between", style: "margin:4px 4px 10px" },
+      el("h2", { class: "sec", style: "margin:0" }, "الطلبة (" + (d.students || []).length + ")"),
+      el("button", { class: "btn sm", onclick: () => studentSheet(null, d) }, "＋ طالب")),
+    list);
+}
+
+function studentSheet(s, d) {
+  const name = el("input", { value: s?.name || "", placeholder: "اسم الطالب" });
+  const code = el("input", { value: s?.code || "", placeholder: "الكود (اختياري)" });
+  const uname = el("input", { value: s?.username || "", placeholder: "اسم المستخدم" });
+  const pass = el("input", { type: "text", placeholder: s ? "كلمة مرور جديدة (اختياري)" : "كلمة المرور" });
+  const dep = el("select", {}, ...(d.departments || []).map(x => el("option", { value: x.id, selected: x.id === s?.department_id ? "" : null }, x.name)));
+  const box = el("div", { class: "stack" },
+    el("label", { class: "fld" }, "الاسم"), name,
+    el("label", { class: "fld" }, "الكود"), code,
+    el("label", { class: "fld" }, "القسم"), dep,
+    s ? null : el("label", { class: "fld" }, "اسم المستخدم"), s ? null : uname,
+    el("label", { class: "fld" }, s ? "كلمة مرور جديدة" : "كلمة المرور"), pass,
+    el("button", {
+      class: "btn", onclick: async () => {
+        try {
+          await call("admin_save_student", { p_id: s?.id || null, p_name: name.value, p_code: code.value, p_dept: +dep.value, p_username: uname.value, p_password: pass.value });
+          toast("تم الحفظ"); closeSheet(); render();
+        } catch (e) { toast(e.message, 1); }
+      }
+    }, "حفظ"),
+    s ? el("button", {
+      class: "btn danger", onclick: async () => {
+        if (!confirm("تحذف الطالب وكل سجله؟")) return;
+        try { await call("admin_delete_student", { p_id: s.id }); toast("اتحذف"); closeSheet(); render(); } catch (e) { toast(e.message, 1); }
+      }
+    }, "حذف الطالب") : null);
+  sheet(s ? "تعديل طالب" : "طالب جديد", box);
+}
+
+function rosterTab(body, d) {
+  const month = el("input", { type: "month", value: S.headDate ? S.headDate.slice(0, 7) : ymd(nowCairo()).slice(0, 7) });
+  const dep = el("select", {}, el("option", { value: "" }, "كل الأقسام"), ...(d.departments || []).map(x => el("option", { value: x.id }, x.name)));
+  const file = el("input", { type: "file", accept: ".xlsx,.xls,.csv", onchange: e => importFile(e.target.files[0], month.value, dep.value) });
+  const prev = el("div", { class: "small muted" });
+  body.replaceChildren(
+    el("div", { class: "card" },
+      el("div", { style: "font-weight:700;margin-bottom:6px" }, "استيراد الروستر من الإكسيل"),
+      el("p", { class: "small muted", style: "margin:0 0 10px" },
+        "ارفع نفس شيت الروستر اللي بتستخدموه: صف فيه أرقام الأيام (١..٣١) وأسماء الطلبة في العمود الأول، والخلايا «ل» للشيفت الطويل و«ن» للشيفت الليلي."),
+      el("div", { class: "row", style: "gap:8px;margin-bottom:8px" }, month, dep),
+      el("label", { class: "fld" }, "ملف الشيت"), file, prev),
+    el("div", { class: "card tight" },
+      el("div", { class: "small" }, "الاستيراد بيعمل الطلبة اللي مش موجودين وبيحدّث شيفتات الشهر. الاسم هو المفتاح، فخلي الأسماء زي ما هي.")));
+}
+
+async function importFile(f, month, dept) {
+  if (!f) return;
+  try {
+    let rows = [];
+    if (/\.csv$/i.test(f.name)) {
+      const txt = await f.text();
+      const lines = txt.split(/\r?\n/).filter(Boolean);
+      lines.forEach(l => {
+        const p = l.split(",").map(x => x.trim());
+        if (p.length >= 3 && /^\d{4}-\d{2}-\d{2}$/.test(p[1])) rows.push({ name: p[0], date: p[1], shift: shiftOf(p[2]) || "long" });
+        else if (p.length >= 3 && /^\d{1,2}$/.test(p[1])) rows.push({ name: p[0], date: `${month}-${pad(p[1])}`, shift: shiftOf(p[2]) || "long" });
+      });
+    } else {
+      const buf = await f.arrayBuffer();
+      const wb = XLSX.read(buf, { type: "array" });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const grid = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: "" });
+      rows = parseGrid(grid, month);
+    }
+    if (!rows.length) return toast("مفيش صفوف اتقريت من الملف", 1);
+    if (!confirm(`اتقري ${rows.length} شيفت. تحفظهم في الروستر؟`)) return;
+    for (let i = 0; i < rows.length; i += 500) {
+      await call("admin_import_roster", { p_rows: rows.slice(i, i + 500), p_dept: dept ? +dept : null });
+    }
+    toast("تم استيراد " + rows.length + " شيفت");
+  } catch (e) { toast(e.message || "الملف مش مقروء", 1); }
+}
+
+function shiftOf(v) {
+  const s = String(v || "").replace(/[\u064B-\u0652]/g, "").trim();
+  if (!s || s === "-" || s === "—") return null;
+  if (/^(ل|l|long|لونج|طويل)$/i.test(s)) return "long";
+  if (/^(ن|n|night|نايت|ليلي)$/i.test(s)) return "night";
+  if (/^(ر|off|راحة|rest)$/i.test(s)) return "off";
+  return null;
+}
+
+function parseGrid(grid, month) {
+  let hi = -1, best = 0, cols = {};
+  grid.forEach((r, i) => {
+    const map = {}; let n = 0;
+    (r || []).forEach((c, j) => {
+      const v = String(c ?? "").trim();
+      if (/^\d{1,2}$/.test(v)) { const dd = +v; if (dd >= 1 && dd <= 31 && !(dd in map)) { map[dd] = j; n++; } }
+    });
+    if (n > best && n >= 5) { best = n; hi = i; cols = map; }
+  });
+  if (hi < 0) throw new Error("مش لاقي صف أرقام الأيام في الشيت");
+  const minCol = Math.min(...Object.values(cols));
+  const out = [];
+  for (let i = hi + 1; i < grid.length; i++) {
+    const r = grid[i] || [];
+    let name = "";
+    for (let j = 0; j < Math.max(minCol, 2); j++) {
+      const v = String(r[j] ?? "").trim();
+      if (v && !/^\d+$/.test(v) && !/^(اسم|name)$/i.test(v)) { name = v; break; }
+    }
+    if (!name) continue;
+    if (/إجمالي|اجمالي|total|المجموع|عدد/i.test(name)) break;
+    for (const dd in cols) {
+      const v = String(r[cols[dd]] ?? "").trim();
+      const sh = shiftOf(v);
+      if (sh) out.push({ name, date: `${month}-${pad(dd)}`, shift: sh });
+    }
+  }
+  return out;
+}
+
+function staffTab(body, d) {
+  const list = el("div", { class: "card tight" });
+  (d.staff || []).forEach(s => list.append(el("div", { class: "item" },
+    el("span", { class: "dot sky" }),
+    el("div", { class: "nm" }, el("b", {}, s.name || s.username), el("span", {}, (s.role === "head" ? "رئيس تمريض" : "إدارة") + " · " + s.username + " · " + (s.department || "كل الأقسام"))))));
+  const uname = el("input", { placeholder: "اسم المستخدم" });
+  const nm = el("input", { placeholder: "الاسم" });
+  const pw = el("input", { type: "text", placeholder: "كلمة المرور" });
+  const role = el("select", {}, el("option", { value: "head" }, "رئيس تمريض"), el("option", { value: "admin" }, "إدارة"));
+  const dep = el("select", {}, el("option", { value: "" }, "كل الأقسام"), ...(d.departments || []).map(x => el("option", { value: x.id }, x.name)));
+  body.replaceChildren(list, el("div", { class: "card" },
+    el("div", { style: "font-weight:700;margin-bottom:8px" }, "إضافة حساب"),
+    el("div", { class: "stack" }, nm, uname, pw, role, dep,
+      el("button", {
+        class: "btn", onclick: async () => {
+          try { await call("admin_save_staff", { p_id: null, p_username: uname.value, p_name: nm.value, p_role: role.value, p_dept: dep.value ? +dep.value : null, p_password: pw.value }); toast("تم إنشاء الحساب"); render(); }
+          catch (e) { toast(e.message, 1); }
+        }
+      }, "إنشاء"))));
+}
+
+function settingsTab(body, d) {
+  const st = d.settings || {};
+  const site = st.site || {}, org = st.org || {}, shifts = st.shifts || { long: {}, night: {} }, rules = st.rules || {};
+  const orgName = el("input", { value: org.name || "" });
+  const lat = el("input", { value: site.lat ?? "", inputmode: "decimal" });
+  const lng = el("input", { value: site.lng ?? "", inputmode: "decimal" });
+  const rad = el("input", { value: site.radius ?? 300, inputmode: "numeric" });
+  const siteName = el("input", { value: site.name || "" });
+  const ls = el("input", { value: shifts.long?.start || "08:00", type: "time" });
+  const le = el("input", { value: shifts.long?.end || "20:00", type: "time" });
+  const ns = el("input", { value: shifts.night?.start || "20:00", type: "time" });
+  const ne = el("input", { value: shifts.night?.end || "08:00", type: "time" });
+  const grace = el("input", { value: rules.grace_minutes ?? 15, inputmode: "numeric" });
+  const save = async () => {
+    try {
+      await call("admin_save_settings", { p_key: "org", p_value: { name: orgName.value } });
+      await call("admin_save_settings", { p_key: "site", p_value: { lat: +lat.value, lng: +lng.value, radius: +rad.value, name: siteName.value } });
+      await call("admin_save_settings", { p_key: "shifts", p_value: { long: { start: ls.value, end: le.value }, night: { start: ns.value, end: ne.value } } });
+      await call("admin_save_settings", { p_key: "rules", p_value: { grace_minutes: +grace.value, max_accuracy: rules.max_accuracy ?? 150 } });
+      toast("تم حفظ الإعدادات");
+    } catch (e) { toast(e.message, 1); }
+  };
+  body.replaceChildren(el("div", { class: "card stack" },
+    el("div", { style: "font-weight:700" }, "الجهة"),
+    el("label", { class: "fld" }, "اسم الإدارة/المستشفى"), orgName,
+    el("div", { style: "height:6px" }),
+    el("div", { style: "font-weight:700" }, "موقع التسجيل (الجيو فينس)"),
+    el("label", { class: "fld" }, "اسم المكان"), siteName,
+    el("div", { class: "row", style: "gap:8px" }, el("div", { style: "flex:1" }, el("label", { class: "fld" }, "خط العرض"), lat), el("div", { style: "flex:1" }, el("label", { class: "fld" }, "خط الطول"), lng)),
+    el("button", { class: "btn line sm", onclick: async () => { try { const p = await geo(); lat.value = p.lat.toFixed(5); lng.value = p.lng.toFixed(5); toast("اتسجل موقعك الحالي"); } catch (e) { toast(e.message, 1); } } }, "📍 استخدم موقعي الحالي"),
+    el("label", { class: "fld" }, "نطاق القبول (متر)"), rad,
+    el("div", { style: "height:6px" }),
+    el("div", { style: "font-weight:700" }, "مواعيد الشيفتات"),
+    el("div", { class: "row", style: "gap:8px" }, el("div", { style: "flex:1" }, el("label", { class: "fld" }, "طويل — من"), ls), el("div", { style: "flex:1" }, el("label", { class: "fld" }, "إلى"), le)),
+    el("div", { class: "row", style: "gap:8px" }, el("div", { style: "flex:1" }, el("label", { class: "fld" }, "ليلي — من"), ns), el("div", { style: "flex:1" }, el("label", { class: "fld" }, "إلى"), ne)),
+    el("label", { class: "fld" }, "سماحية التأخير (دقيقة)"), grace,
+    el("button", { class: "btn", onclick: save }, "حفظ الإعدادات")),
+    el("div", { class: "card tight small muted" }, "أي تسجيل خارج النطاق ده بيظهر لرئيس التمريض بحالة «مراجعة»، ومش بيتمسح لوحده."));
+}
+
+async function resetDemo() {
+  if (!confirm("هيمسح الطلبة والروستر والحضور الحالي ويحط بيانات تجريبية جديدة. تكمل؟")) return;
+  try { await call("seed_demo"); toast("تم"); render(); } catch (e) { toast(e.message, 1); }
+}
+
+/* ---------- router ---------- */
+function render() {
+  clearInterval(S.timer);
+  const out = $("#out"), tabs = $("#tabs");
+  if (!S.token) {
+    out.classList.add("hidden"); tabs.classList.add("hidden");
+    $("#sub").textContent = "بالبصمة والموقع";
+    $("#view").replaceChildren(loginView());
+    return;
+  }
+  out.classList.remove("hidden"); out.onclick = logout;
+  const role = S.me?.role;
+  $("#sub").textContent = S.me?.name || "";
+  $("#ttl").textContent = role === "student" ? "حضوري" : role === "head" ? "لوحة رئيس التمريض" : "إدارة النظام";
+  if (role === "student") {
+    tabs.classList.add("hidden");
+    studentView();
+  } else if (role === "head") {
+    tabs.classList.add("hidden");
+    headView();
+    S.timer = setInterval(() => { if (!document.hidden && !$("#sheet").classList.contains("on")) headView(); }, 20000);
+  } else {
+    tabs.classList.add("hidden");
+    adminView();
+  }
+}
+
+(async function init() {
+  if (location.hash === "#demo") { /* noop */ }
+  const st = document.createElement("style");
+  st.textContent = "body.printing #app{display:none!important}body.printing #printarea{display:block}@media print{#printarea{display:block}}";
+  document.head.append(st);
+  if (S.token) {
+    try { S.me = await call("app_me"); } catch { S.token = ""; localStorage.removeItem("att.token"); }
+  }
+  render();
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+})();
