@@ -1,0 +1,19 @@
+{
+  "name": "حاسبات العناية — ICU Calc",
+  "short_name": "حاسبات العناية",
+  "description": "حاسبات العناية المركزة: صدمة، تهوية، ABG، DKA، نقل دم، قطرات، درجات.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#162D57",
+  "theme_color": "#162D57",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
