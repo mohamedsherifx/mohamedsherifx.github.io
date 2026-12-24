@@ -963,6 +963,8 @@ function renderHome() {
   app.innerHTML = `
     ${favList.length ? `<div class="sectitle">المفضلة</div>${favList.map(rowHTML).join('')}` : ''}
     ${lastCalc && !favList.some(c => c.id === lastCalc.id) ? `<div class="sectitle">آخر حاسبة</div>${rowHTML(lastCalc)}` : ''}
+    <div class="sectitle">الكتاب</div>
+    <a class="row" href="book/"><div><div class="rt">📖 الكتاب — The ICU Book</div><div class="rs">قارئ PDF · بحث بالموضوع · فهرس فصول · وضع ليلي</div></div><span class="chev">›</span></a>
     <div class="sectitle">الأقسام</div>
     <div class="grid" id="tiles">
       ${GROUPS.map(g => {
@@ -970,8 +972,6 @@ function renderHome() {
         return `<a class="tile" href="#g/${g.id}"><div class="ic">${g.ic}</div><div class="tt">${esc(g.t)}</div><div class="ee">${esc(g.e)}</div><div class="n">${n} حاسبة</div></a>`;
       }).join('')}
     </div>
-    <div class="sectitle">الكتاب</div>
-    <a class="row" href="book/"><div><div class="rt">📖 الكتاب — The ICU Book</div><div class="rs">قارئ PDF · بحث بالموضوع · فهرس فصول · وضع ليلي</div></div><span class="chev">›</span></a>
     <div class="sectitle">سجل الحسابات</div>
     <a class="row" href="#h"><div><div class="rt">آخر الحسابات</div><div class="rs">${h.length ? `${h.length} حساب محفوظ على الجهاز` : 'لسه مفيش حسابات'}</div></div><span class="chev">›</span></a>
     <div id="sr"></div>`;
