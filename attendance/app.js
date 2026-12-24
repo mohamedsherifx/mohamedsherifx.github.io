@@ -343,12 +343,12 @@ async function headView() {
         ...(d.departments || []).map(x => el("option", { value: x.id, selected: String(x.id) === String(S.headDept || "") ? "" : null }, x.name)));
 
   const rows = (d.rows || []);
-  const order = { flagged: 0, late: 1, absent: 2, present: 3, off: 4 };
+  const order = { flagged: 0, late: 1, absent: 2, present: 3, upcoming: 4, off: 5 };
   rows.sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || a.name.localeCompare(b.name, "ar"));
 
   const list = el("div", { class: "card tight" });
   if (!rows.length) list.append(el("div", { class: "small muted" }, "مفيش روستر في اليوم ده."));
-  const ST = { present: ["ok", "حاضر"], late: ["warn", "متأخر"], flagged: ["bad", "مراجعة"], absent: ["bad", "غايب"], off: ["", "راحة"] };
+  const ST = { present: ["ok", "حاضر"], late: ["warn", "متأخر"], flagged: ["bad", "مراجعة"], absent: ["bad", "غايب"], off: ["", "راحة"], upcoming: ["", "لسه ما بدأش"] };
   rows.forEach(r => {
     const st = ST[r.status] || ["", r.status];
     list.append(el("div", { class: "item", onclick: () => headSheet(r, d) },

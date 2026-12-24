@@ -14,7 +14,8 @@ begin
       'shift',r.shift,'starts',b.starts,'ends',b.ends,
       'in',to_char(a.check_in_at at time zone 'Africa/Cairo','HH24:MI'),
       'out',to_char(a.check_out_at at time zone 'Africa/Cairo','HH24:MI'),
-      'status',coalesce(a.status, case when r.shift='off' then 'off' else 'absent' end),
+      'status',coalesce(a.status, case when r.shift='off' then 'off'
+                                     when now() < b.starts then 'upcoming' else 'absent' end),
       'flags',coalesce(a.flags,'[]'::jsonb),
       'distance',round(coalesce(a.in_distance,0)::numeric),
       'minutes_late',case when a.check_in_at is null then null
@@ -35,6 +36,7 @@ begin
     'late',count(*) filter (where x->>'status'='late'),
     'flagged',count(*) filter (where x->>'status'='flagged'),
     'absent',count(*) filter (where x->>'status'='absent'),
+    'upcoming',count(*) filter (where x->>'status'='upcoming'),
     'in_now',count(*) filter (where (x->>'in_now')::boolean)
   ) into cnt from jsonb_array_elements(rows) as e(x);
   select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name) order by sort),'[]'::jsonb) into deps from departments;
@@ -70,7 +72,6 @@ begin
   end loop;
   m0 := date_trunc('month',cairo_today())::date;
   for day in select generate_series(m0, (m0 + interval '2 month')::date - 1, interval '1 day')::date loop
-    if extract(dow from day)=5 then continue; end if;
     for sid in select id from students loop
       if abs(hashtext(sid::text || day::text)) % 10 < 8 then
         insert into roster(student_id,work_date,shift,department_id)
@@ -127,6 +128,7 @@ begin
            else ((r.work_date + 1) + time '08:00') at time zone 'Africa/Cairo' end base_out
   ) c
   where r.work_date=cairo_today() and r.shift<>'off' and r.student_id<>first_id
+    and c.base_in <= now()
     and abs(hashtext(r.student_id::text))%5 <> 0
   on conflict (student_id,work_date,shift) do nothing;
   -- the first demo student starts with no attendance on the running shift, so the fingerprint can be tried live
@@ -136,7 +138,17 @@ begin
     'attendance',(select count(*) from attendance)));
 end $f$;
 
-grant execute on all functions in schema public to anon, authenticated;
+-- keep the unverified write paths closed (04 revokes these; re-stated here because this file is applied last)
+revoke execute on function check_in(text,text,text,text,double precision,double precision,double precision) from anon, authenticated, public;
+revoke execute on function check_out(text,text,text,text,double precision,double precision,double precision) from anon, authenticated, public;
+revoke execute on function _verify_assertion(text,text,text,text,text) from anon, authenticated, public;
+revoke execute on function wa_enroll(text,text,text) from anon, authenticated, public;
+revoke execute on function svc_save_credential(uuid,text,text,bigint,text,text) from anon, authenticated, public;
+revoke execute on function svc_touch_credential(text,bigint) from anon, authenticated, public;
+revoke execute on function svc_record_attendance(uuid,text,text,double precision,double precision,double precision) from anon, authenticated, public;
+grant execute on function svc_save_credential(uuid,text,text,bigint,text,text) to service_role;
+grant execute on function svc_touch_credential(text,bigint) to service_role;
+grant execute on function svc_record_attendance(uuid,text,text,double precision,double precision,double precision) to service_role;
 create or replace function demo_clear(p_token text) returns jsonb
 language plpgsql security definer set search_path=public, extensions as $f$
 declare v users;
@@ -149,4 +161,14 @@ begin
   insert into settings(key,value) values ('demo','{"on":false}') on conflict (key) do update set value=excluded.value;
   return j_ok('{}'::jsonb);
 end $f$;
-grant execute on all functions in schema public to anon, authenticated;
+-- keep the unverified write paths closed (04 revokes these; re-stated here because this file is applied last)
+revoke execute on function check_in(text,text,text,text,double precision,double precision,double precision) from anon, authenticated, public;
+revoke execute on function check_out(text,text,text,text,double precision,double precision,double precision) from anon, authenticated, public;
+revoke execute on function _verify_assertion(text,text,text,text,text) from anon, authenticated, public;
+revoke execute on function wa_enroll(text,text,text) from anon, authenticated, public;
+revoke execute on function svc_save_credential(uuid,text,text,bigint,text,text) from anon, authenticated, public;
+revoke execute on function svc_touch_credential(text,bigint) from anon, authenticated, public;
+revoke execute on function svc_record_attendance(uuid,text,text,double precision,double precision,double precision) from anon, authenticated, public;
+grant execute on function svc_save_credential(uuid,text,text,bigint,text,text) to service_role;
+grant execute on function svc_touch_credential(text,bigint) to service_role;
+grant execute on function svc_record_attendance(uuid,text,text,double precision,double precision,double precision) to service_role;
