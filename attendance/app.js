@@ -358,9 +358,14 @@ async function headView() {
   rows.sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || a.name.localeCompare(b.name, "ar"));
 
   const list = el("div", { class: "card tight" });
-  if (!rows.length) list.append(el("div", { class: "small muted" }, "مفيش روستر في اليوم ده."));
   const ST = { present: ["ok", "حاضر"], late: ["warn", "متأخر"], flagged: ["bad", "مراجعة"], absent: ["bad", "غايب"], off: ["", "راحة"], upcoming: ["", "لسه ما بدأش"] };
-  rows.forEach(r => {
+  const F = S.headFilter || "all";
+  const paint = () => {
+    const q = (S.headQuery || "").trim();
+    const shown = rows.filter(r => (F === "all" || (F === "in_now" ? r.in_now : r.status === F)) && (!q || r.name.includes(q) || (r.code || "").includes(q)));
+    list.replaceChildren();
+    if (!shown.length) list.append(el("div", { class: "small muted" }, q || F !== "all" ? "مفيش نتايج للفلتر ده" : "مفيش روستر في اليوم ده."));
+    shown.forEach(r => {
     const st = ST[r.status] || ["", r.status];
     list.append(el("div", { class: "item", onclick: () => headSheet(r, d) },
       el("span", { class: "dot " + st[0] }),
@@ -373,7 +378,9 @@ async function headView() {
           r.minutes_late > 0 && r.in ? el("span", { class: "chip warn", style: "font-size:10.5px;padding:1px 7px" }, "+" + r.minutes_late + " د") : null)),
       el("span", { class: "chip " + st[0] }, st[1]),
       r.in_now ? el("span", { class: "chip sky" }, "داخل") : null));
-  });
+    });
+  };
+  paint();
 
   const exportBar = el("div", { class: "row", style: "gap:8px;margin-top:4px" },
     el("button", { class: "btn line sm", style: "flex:1", onclick: () => exportCSV(d) }, ico("dl"), "Excel"),
@@ -394,6 +401,15 @@ async function headView() {
         el("span", { class: "chip bad" }, "غايب: " + (c.absent ?? 0))),
       el("div", { style: "height:10px" }), exportBar),
     el("h2", { class: "sec" }, "الطلبة — " + DOWS[new Date(d.date + "T12:00:00").getDay()] + " " + fmtDate(d.date)),
+    el("div", { class: "day", style: "gap:6px;margin-bottom:8px" },
+      ...[["all", "الكل", rows.length], ["in_now", "داخل الشيفت", c.in_now], ["late", "متأخر", c.late],
+          ["flagged", "مراجعة", c.flagged], ["absent", "غايب", c.absent], ["upcoming", "لسه ما بدأش", c.upcoming]]
+        .map(([k, l, n]) => el("button", {
+          class: "btn sm " + (F === k ? "" : "line"), style: "flex:0 0 auto",
+          onclick: () => { S.headFilter = k; render(); }
+        }, l + " " + (n ?? 0)))),
+    el("input", { placeholder: "دور على طالب بالاسم أو الكود", value: S.headQuery || "",
+      oninput: e => { S.headQuery = e.target.value; paint(); }, style: "margin-bottom:8px" }),
     list,
     el("div", { class: "foot" }, "دوس على أي طالب تشوف تفاصيله أو تعدّل حالته."));
 }
@@ -536,12 +552,13 @@ async function printReport(d) {
   let m;
   try { m = await monthData(d); } catch (e) { return toast(e.message, 1); }
   const pa = $("#printarea");
+  const monthLabel = new Date(m.from + "T12:00:00").toLocaleDateString("ar-EG", { month: "long", year: "numeric" });
   const th = t => `<th>${esc(t)}</th>`;
   pa.innerHTML = `
   <div style="padding:10px 4px;font-family:'PlexAr',sans-serif;direction:rtl">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #162D57;padding-bottom:8px;margin-bottom:12px">
       <div><div style="font-size:18px;font-weight:700;color:#162D57">${esc(m.org || "حضور امتياز التمريض")}</div>
-      <div style="font-size:12px;color:#555">تقرير حضور الشهر — ${esc(m.dept_name || "كل الأقسام")} — ${esc(d.date.slice(0, 7))}</div></div>
+      <div style="font-size:12px;color:#555">تقرير حضور الشهر — ${esc(m.dept_name || "كل الأقسام")} — ${esc(monthLabel)}</div></div>
       <div style="font-size:11px;color:#555;text-align:left">اتطبع: ${new Date().toLocaleDateString("ar-EG", { timeZone: TZ })}<br>${esc(d.date.slice(0, 7))}</div>
     </div>
     <table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:16px">
@@ -554,9 +571,15 @@ async function printReport(d) {
       <tbody>${(m.days || []).filter(x => x.shift !== "off").map(x => `<tr><td style="border-bottom:1px solid #eee;padding:3px">${esc(x.date)}</td><td style="border-bottom:1px solid #eee;padding:3px">${esc(x.name)}</td><td style="border-bottom:1px solid #eee;padding:3px">${esc(SHIFT[x.shift] || x.shift)}</td><td style="border-bottom:1px solid #eee;padding:3px">${esc({ present: "حاضر", late: "متأخر", flagged: "مراجعة", absent: "غايب" }[x.status] || x.status)}</td><td style="border-bottom:1px solid #eee;padding:3px">${esc(x.in || "—")}</td><td style="border-bottom:1px solid #eee;padding:3px">${esc(x.out || "—")}</td><td style="border-bottom:1px solid #eee;padding:3px">${esc(x.distance)}</td></tr>`).join("")}</tbody>
     </table>
     <div style="margin-top:14px;font-size:10px;color:#666;border-top:1px solid #ccc;padding-top:6px">
-      الحضور مسجل بالبصمة والموقع الجغرافي. أي تسجيل خارج نطاق المستشفى أو بدون بصمة معتمد يظهر بحالة «مراجعة».
-      <div style="margin-top:18px">توقيع رئيس التمريض: ..............................</div>
+      الحضور مسجل بالبصمة والموقع الجغرافي وكود الشيفت. أي تسجيل خارج نطاق المستشفى أو محتاج مراجعة معروض في الجدول بحالته.
     </div>
+    <table style="width:100%;margin-top:26px;font-size:11px;text-align:center;border-collapse:collapse">
+      <tr>
+        <td style="width:33%;padding-top:34px;border-top:1px solid #333">رئيس التمريض</td>
+        <td style="width:33%;padding-top:34px;border-top:1px solid #333">مدير إدارة التمريض</td>
+        <td style="width:33%;padding-top:34px;border-top:1px solid #333">التاريخ</td>
+      </tr>
+    </table>
   </div>`;
   document.body.classList.add("printing");
   window.print();
@@ -599,8 +622,49 @@ function studentsTab(body, d) {
   body.replaceChildren(
     el("div", { class: "row between", style: "margin:4px 4px 10px" },
       el("h2", { class: "sec", style: "margin:0" }, "الطلبة (" + (d.students || []).length + ")"),
-      el("button", { class: "btn sm", onclick: () => studentSheet(null, d) }, "＋ طالب")),
+      el("div", { class: "row", style: "gap:6px" },
+        el("button", { class: "btn sm line", onclick: () => bulkSheet(d) }, "دفعة"),
+        el("button", { class: "btn sm", onclick: () => studentSheet(null, d) }, "＋ طالب"))),
     list);
+}
+
+function bulkSheet(d) {
+  const names = el("textarea", { rows: 8, placeholder: "اسم في كل سطر\nممكن تلصق الأسماء من الإكسيل" });
+  const dep = el("select", {}, ...(d.departments || []).map(x => el("option", { value: x.id }, x.name)));
+  const pw = el("input", { value: "1234", placeholder: "كلمة المرور الأولى" });
+  const out = el("div", {});
+  const box = el("div", { class: "stack" },
+    el("div", { class: "small muted" }, "الصق أسماء الطلبة، والنظام يعمل لكل واحد حساب باسم مستخدم من الكود (N-001 → n001) وكلمة مرور أولى."),
+    el("label", { class: "fld" }, "الأسماء"), names,
+    el("label", { class: "fld" }, "القسم"), dep,
+    el("label", { class: "fld" }, "كلمة المرور الأولى"), pw,
+    el("button", {
+      class: "btn", onclick: async ev => {
+        const arr = names.value.split(/\n+/).map(x => x.trim()).filter(Boolean);
+        if (!arr.length) return toast("اكتب الأسماء الأول", 1);
+        ev.currentTarget.disabled = true;
+        try {
+          const r = await call("admin_bulk_students", { p_names: arr, p_dept: +dep.value, p_password: pw.value });
+          const rows = r.accounts || [];
+          out.replaceChildren(
+            el("div", { class: "small", style: "margin:10px 0 4px;font-weight:700" }, "اتعمل " + rows.filter(x => !x.exists).length + " حساب جديد:"),
+            el("div", { class: "card tight", style: "background:#f7f9fc" },
+              ...rows.map(x => el("div", { class: "item" },
+                el("div", { class: "nm" }, el("b", {}, x.name), el("span", {}, (x.code || "") + " · " + x.username)),
+                el("span", { class: "chip " + (x.exists ? "" : "ok") }, x.exists ? "موجود" : (x.password || ""))))),
+            el("button", {
+              class: "btn line", onclick: () => {
+                const txt = rows.map(x => `${x.name}\t${x.code || ""}\t${x.username}\t${x.password || "—"}`).join("\n");
+                download("accounts.csv", "\ufeff" + "الاسم,الكود,المستخدم,كلمة المرور\n" + txt, "text/csv;charset=utf-8");
+              }
+            }, ico("dl"), "نزّل الأسماء وكلمات المرور"));
+          toast("تم");
+        } catch (e) { toast(e.message, 1); }
+        ev.currentTarget.disabled = false;
+      }
+    }, "اعمل الحسابات"),
+    out);
+  sheet("دفعة طلبة", box);
 }
 
 function studentSheet(s, d) {
@@ -623,6 +687,15 @@ function studentSheet(s, d) {
         } catch (e) { toast(e.message, 1); }
       }
     }, "حفظ"),
+    s ? el("button", {
+      class: "btn line", onclick: async () => {
+        if (!confirm("تصفّر كلمة مرور " + s.name + " وتخرجه من أي جهاز؟")) return;
+        try {
+          const r = await call("admin_reset_password", { p_student: s.id, p_password: null });
+          toast("كلمة المرور الجديدة: " + r.password);
+        } catch (e) { toast(e.message, 1); }
+      }
+    }, "صفّر كلمة المرور") : null,
     s ? el("button", {
       class: "btn danger", onclick: async () => {
         if (!confirm("تحذف الطالب وكل سجله؟")) return;
@@ -786,6 +859,43 @@ function settingsTab(body, d) {
       catch (e) { toast(e.message, 1); }
     } }, "حفظ إعدادات الشبكة"));
 
+  const dsh = st.dept_shifts || {};
+  const dsel = el("select", {}, ...(d.departments || []).map(x => el("option", { value: x.id }, x.name)));
+  const g = (k, f) => (shifts[k] && shifts[k][f]) || "";
+  const dls = el("input", { type: "time", value: g("long", "start") });
+  const dle = el("input", { type: "time", value: g("long", "end") });
+  const dns = el("input", { type: "time", value: g("night", "start") });
+  const dne = el("input", { type: "time", value: g("night", "end") });
+  const fillDept = () => {
+    const o = (dsh[dsel.value] || {});
+    dls.value = (o.long && o.long.start) || g("long", "start");
+    dle.value = (o.long && o.long.end) || g("long", "end");
+    dns.value = (o.night && o.night.start) || g("night", "start");
+    dne.value = (o.night && o.night.end) || g("night", "end");
+  };
+  dsel.onchange = fillDept; fillDept();
+  const deptBlock = el("div", { class: "stack" },
+    el("div", { style: "font-weight:700;margin-top:10px" }, "مواعيد الشيفت لكل قسم"),
+    el("div", { class: "small muted" }, "لو القسم مالوش مواعيد خاصة، بياخد المواعيد العامة اللي فوق. الشيفت الليلي اللي بيعدي نص الليل بيتحسب صح لوحده."),
+    el("label", { class: "fld" }, "القسم"), dsel,
+    el("div", { class: "row", style: "gap:8px" }, el("div", { style: "flex:1" }, el("label", { class: "fld" }, "طويل — من"), dls), el("div", { style: "flex:1" }, el("label", { class: "fld" }, "إلى"), dle)),
+    el("div", { class: "row", style: "gap:8px" }, el("div", { style: "flex:1" }, el("label", { class: "fld" }, "ليلي — من"), dns), el("div", { style: "flex:1" }, el("label", { class: "fld" }, "إلى"), dne)),
+    el("button", {
+      class: "btn line", onclick: async () => {
+        const next = { ...(st.dept_shifts || {}) };
+        next[dsel.value] = { long: { start: dls.value, end: dle.value }, night: { start: dns.value, end: dne.value } };
+        try { await call("admin_save_settings", { p_key: "dept_shifts", p_value: next }); st.dept_shifts = next; toast("تم حفظ مواعيد القسم"); }
+        catch (e) { toast(e.message, 1); }
+      }
+    }, "حفظ مواعيد القسم"),
+    el("button", {
+      class: "btn line sm", onclick: async () => {
+        const next = { ...(st.dept_shifts || {}) }; delete next[dsel.value];
+        try { await call("admin_save_settings", { p_key: "dept_shifts", p_value: next }); st.dept_shifts = next; toast("رجع للمواعيد العامة"); fillDept(); }
+        catch (e) { toast(e.message, 1); }
+      }
+    }, "امسح الخاص بالقسم"));
+
   body.replaceChildren(el("div", { class: "card stack" },
     el("div", { style: "font-weight:700" }, "الجهة"),
     el("label", { class: "fld" }, "اسم الإدارة/المستشفى"), orgName,
@@ -801,6 +911,7 @@ function settingsTab(body, d) {
     el("div", { class: "row", style: "gap:8px" }, el("div", { style: "flex:1" }, el("label", { class: "fld" }, "ليلي — من"), ns), el("div", { style: "flex:1" }, el("label", { class: "fld" }, "إلى"), ne)),
     el("label", { class: "fld" }, "سماحية التأخير (دقيقة)"), grace,
     el("button", { class: "btn", onclick: save }, "حفظ الإعدادات")),
+    el("div", { class: "card stack" }, deptBlock),
     el("div", { class: "card stack" }, ipBlock),
     el("div", { class: "card tight small muted" }, "أي تسجيل خارج النطاق ده بيظهر لرئيس التمريض بحالة «مراجعة»، ومش بيتمسح لوحده."));
 }
