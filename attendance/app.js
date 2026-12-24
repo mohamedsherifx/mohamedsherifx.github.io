@@ -51,6 +51,41 @@ async function rpc(fn, params = {}) {
 }
 const call = (fn, extra = {}) => rpc(fn, { p_token: S.token, ...extra });
 
+/* كل عمليات البصمة بتتحقق من السيرفر (Edge Function) قبل أي كتابة */
+const FN = CFG.url + "/functions/v1/verify-webauthn";
+async function fn(body) {
+  const r = await fetch(FN, {
+    method: "POST",
+    headers: { apikey: CFG.anon, Authorization: `Bearer ${CFG.anon}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  let j;
+  try { j = await r.json(); } catch { throw new Error("مشكلة في الاتصال بالسيرفر"); }
+  if (!j || j.ok === false) throw new Error((j && j.error) || "فشل التحقق من البصمة");
+  return j;
+}
+const credJSON = c => ({
+  id: c.id, rawId: b64e(c.rawId), type: c.type,
+  authenticatorAttachment: c.authenticatorAttachment || undefined,
+  clientExtensionResults: c.getClientExtensionResults ? c.getClientExtensionResults() : {},
+  response: {
+    clientDataJSON: b64e(c.response.clientDataJSON),
+    attestationObject: c.response.attestationObject ? b64e(c.response.attestationObject) : undefined,
+    transports: c.response.getTransports ? c.response.getTransports() : undefined
+  }
+});
+const assertJSON = c => ({
+  id: c.id, rawId: b64e(c.rawId), type: c.type,
+  authenticatorAttachment: c.authenticatorAttachment || undefined,
+  clientExtensionResults: c.getClientExtensionResults ? c.getClientExtensionResults() : {},
+  response: {
+    clientDataJSON: b64e(c.response.clientDataJSON),
+    authenticatorData: b64e(c.response.authenticatorData),
+    signature: b64e(c.response.signature),
+    userHandle: c.response.userHandle ? b64e(c.response.userHandle) : undefined
+  }
+});
+
 function toast(msg, bad) {
   const t = $("#toast");
   t.textContent = msg;
@@ -127,7 +162,11 @@ async function ensureEnrolled() {
       timeout: 60000, attestation: "none"
     }
   });
-  await call("wa_enroll", { p_cred_id: b64e(cred.rawId), p_label: (navigator.userAgentData?.platform || navigator.platform || "جهاز") });
+  await fn({
+    action: "register", token: S.token, credential: credJSON(cred),
+    label: (navigator.userAgentData?.platform || navigator.platform || "جهاز").slice(0, 60),
+    transports: cred.response.getTransports ? cred.response.getTransports() : []
+  });
   toast("تم تفعيل البصمة على الجهاز");
 }
 
@@ -149,7 +188,7 @@ async function bio(kind) {
   const a = await navigator.credentials.get({
     publicKey: { challenge: b64d(ch.challenge), rpId: ch.rp_id, allowCredentials: allow, userVerification: "required", timeout: 60000 }
   });
-  return { cred_id: b64e(a.rawId), client: b64e(a.response.clientDataJSON), auth: b64e(a.response.authenticatorData) };
+  return assertJSON(a);
 }
 
 /* ---------- student ---------- */
@@ -264,11 +303,12 @@ async function doMark(kind, btn) {
   try {
     const pos = await geo();
     btn.textContent = "بيتأكد من البصمة…";
-    const b = await bio(kind);
+    const assertion = await bio(kind);
     btn.textContent = "بيسجل…";
-    const r = await call(kind, {
-      p_cred_id: b.cred_id, p_client_data: b.client, p_auth_data: b.auth,
-      p_lat: pos.lat, p_lng: pos.lng, p_acc: pos.acc
+    const r = await fn({
+      action: kind === "check_in" ? "checkin" : "checkout",
+      token: S.token, credential: assertion,
+      lat: pos.lat, lng: pos.lng, acc: pos.acc
     });
     toast(`تم تسجيل ${label} الساعة ${fmtTime(r.at)}` + (r.distance ? ` · المسافة ${r.distance} م` : ""));
     if ((r.flags || []).includes("outside_geofence")) toast("تنبيه: موقعك بعيد عن المستشفى، التسجيل اتسجل كمحتاج مراجعة", 1);
