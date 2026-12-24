@@ -86,8 +86,8 @@ create table if not exists settings(
 );
 
 insert into settings(key,value) values
- ('org','{"name":"إدارة التمريض — تدريب الامتياز"}'),
- ('site','{"lat":31.20010,"lng":29.91870,"radius":300,"name":"موقع المستشفى (تجريبي)"}'),
+ ('org','{"name":"مستشفى بيلا المركزي"}'),
+ ('site','{"lat":31.20010,"lng":29.91870,"radius":300,"name":"موقع المستشفى (نقطة تجريبية)"}'),
  ('shifts','{"long":{"start":"08:00","end":"20:00"},"night":{"start":"20:00","end":"08:00"}}'),
  ('rules','{"grace_minutes":15,"max_accuracy":150}'),
  ('demo','{"on":true}')
@@ -255,4 +255,3 @@ begin
   update credentials set last_used_at=now() where cred_id=p_cred_id;
   return j_ok(jsonb_build_object('user_id',v.id,'student_id',v.student_id));
 end $f$;
-
