@@ -746,7 +746,7 @@ async function paintPage(resetScroll) {
 function pageFoot() {
   const z = PREFS.zoom || 1;
   return `<div class="pagefoot">
-    <span dir="ltr">${ar(S.page)} / ${ar(S.total)}</span>
+    <span>صفحة ${ar(S.page)} من ${ar(S.total)}</span>
     <span style="display:flex;gap:6px">
       ${S.mode === 'page' ? `<button data-z="${z >= 2.3 ? 1 : (z >= 1.5 ? 2.4 : 1.6)}" class="${z > 1 ? 'on' : ''}">${z > 1 ? 'تكبير ×' + ar(String(z).replace('.', '٫')) : 'تكبير'}</button>` : ''}
       <button data-m="text" class="${S.mode === 'text' ? 'on' : ''}">نص</button>
@@ -862,8 +862,8 @@ function openToc(keepOpen) {
       '<li><button data-go="' + r.c.page + '"><span class="nm">▶ ابدأ الفصل</span><span class="pg">ص ' + ar(r.c.page) + '</span></button></li>' +
       r.subs.map(s => '<li><button class="' + (s.level >= 3 ? 'l3' : '') + (sectionAt(toc, S.page) === s ? ' here' : '') + '" data-go="' + s.page + '">' +
         '<span class="nm">' + esc(s.title) + '</span><span class="pg">ص ' + ar(s.page) + '</span></button></li>').join('') +
+      (r.kws.length ? '<li class="chipsli"><div class="chips"><div class="lb">مواضيع الفصل</div>' + r.kws.map(k => '<button data-term="' + esc(k) + '">' + esc(k) + '</button>').join('') + '</div></li>' : '') +
       '</ul>' +
-      (r.kws.length ? '<div class="chips"><div class="lb">مواضيع الفصل</div>' + r.kws.map(k => '<button data-term="' + esc(k) + '">' + esc(k) + '</button>').join('') + '</div>' : '') +
       '</li>';
   }).join('');
 
@@ -875,7 +875,13 @@ function openToc(keepOpen) {
   const body = $('#sbody', sh);
   const openCurrent = () => {
     const li = $('li.here', body);
-    if (li) li.classList.add('open');
+    if (li) {
+      li.classList.add('open');
+      setTimeout(() => {
+        const r = li.getBoundingClientRect(), c = body.getBoundingClientRect();
+        body.scrollTop += (r.top - c.top) - 70;
+      }, 60);
+    }
   };
   if (!keepOpen) openCurrent();
 
