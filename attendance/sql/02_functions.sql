@@ -31,7 +31,7 @@ begin
   select * into b from _shift_bounds(sh,d);
   late_min := greatest(0, floor(extract(epoch from (now()-b.starts))/60)::int);
   if late_min > (rules->>'grace_minutes')::int then flags := flags || '"late"'::jsonb; end if;
-  st := case when flags <> '[]'::jsonb then 'flagged'
+  st := case when (flags - 'late') <> '[]'::jsonb then 'flagged'
              when late_min > (rules->>'grace_minutes')::int then 'late' else 'present' end;
   insert into attendance(student_id,work_date,shift,check_in_at,in_lat,in_lng,in_acc,in_distance,status,flags,cred_id)
   values (v.student_id,d,sh,now(),p_lat,p_lng,p_acc,d_m,st,flags,p_cred_id)

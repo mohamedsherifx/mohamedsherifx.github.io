@@ -19,7 +19,16 @@ const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())
 const nowCairo = () => new Date(new Date().toLocaleString("en-US", { timeZone: TZ }));
 const fmtTime = iso => iso ? new Date(iso).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }) : "—";
 const fmtDate = iso => iso ? new Date(iso).toLocaleDateString("ar-EG", { timeZone: TZ, day: "numeric", month: "long" }) : "—";
-const DOW = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const ICON = {
+  fp: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 3.5c-4.4 0-8 3.6-8 8v1.5"/><path d="M12 7c-2.5 0-4.5 2-4.5 4.5V15"/><path d="M12 10.5c-.8 0-1.5.7-1.5 1.5v6"/><path d="M12 3.5c4.4 0 8 3.6 8 8v2c0 1.7-.3 3.2-1 4.5"/><path d="M15.5 11.2A3.5 3.5 0 0 0 12 7.7"/><path d="M16.5 19.5c.7-1.5 1-3.2 1-5V13"/><path d="M8 19.5c.6-1.2 1-2.6 1-4v-4"/></svg>',
+  refresh: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.6"/><path d="M20 4v7h-7"/></svg>',
+  dl: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 4v10"/><path d="M8 11l4 4 4-4"/><path d="M5 19h14"/></svg>',
+  print: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 9V4h10v5"/><path d="M7 18H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v6H7z"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>',
+  out: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M14 5h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h9"/></svg>'
+};
+const ico = n => { const s = document.createElement("span"); s.style.display = "inline-flex"; s.style.alignItems = "center"; s.innerHTML = ICON[n]; return s; };
+const DOWS = ["أحد", "اثنين", "ثلاثاء", "أربع", "خميس", "جمعة", "سبت"];
 const SHIFT = { long: "شفت طويل", night: "شفت ليلي", off: "راحة", none: "مفيش شيفت" };
 
 const S = { token: localStorage.getItem("att.token") || "", me: null, tab: "", timer: null, headDate: "", headDept: "" };
@@ -90,7 +99,7 @@ function loginView() {
   return el("div", {},
     el("div", { class: "card" },
       el("div", { class: "center", style: "margin-bottom:14px" },
-        el("div", { style: "font-size:38px" }, "🫆"),
+        el("div", { style: "color:#162D57;display:flex;justify-content:center" }, ico("fp")),
         el("div", { style: "font-weight:700;font-size:17px" }, "حضور امتياز التمريض"),
         el("div", { class: "small muted" }, "بصمة الموبايل + الموقع، بدل ورقة الحضور")),
       el("label", { class: "fld" }, "اسم المستخدم"), u,
@@ -162,7 +171,7 @@ async function studentView() {
     el("div", { style: "height:12px" }),
     el("div", { class: "row between" },
       el("span", { class: shiftChip }, SHIFT[t.shift] || "—"),
-      t.starts && t.shift !== "none" ? el("span", { class: "small muted" }, fmtTime(t.starts) + " — " + fmtTime(t.ends)) : null),
+      t.starts && t.shift !== "none" ? el("span", { class: "small muted", dir: "ltr" }, fmtTime(t.starts) + " – " + fmtTime(t.ends)) : null),
     el("div", { style: "height:12px" }),
     t.check_in_at
       ? el("div", {},
@@ -176,10 +185,10 @@ async function studentView() {
             (t.flags || []).includes("outside_geofence") ? el("span", { class: "chip bad" }, "بره نطاق المستشفى") : null,
             (t.flags || []).includes("late") ? el("span", { class: "chip warn" }, "متأخر") : null),
           t.check_out_at ? null : el("div", { style: "height:12px" }),
-          t.check_out_at ? null : el("button", { class: "btn line", onclick: ev => doMark("check_out", ev.currentTarget) }, "تسجيل الانصراف 🚪"))
+          t.check_out_at ? null : el("button", { class: "btn line", onclick: ev => doMark("check_out", ev.currentTarget) }, "تسجيل الانصراف"))
       : el("button", { class: "btn sky", onclick: ev => doMark("check_in", ev.currentTarget) },
-          d.enrolled ? "سجّل الحضور بالبصمة 🫆" : "فعّل البصمة وسجّل الحضور 🫆"),
-    el("div", { class: "small muted center", style: "margin-top:9px" }, "📌 " + (d.site_name || "موقع المستشفى") + " · لازم تكون في المكان عشان التسجيل يعدي"));
+          d.enrolled ? "سجّل الحضور بالبصمة" : "فعّل البصمة وسجّل الحضور"),
+    el("div", { class: "row small muted", style: "margin-top:9px;justify-content:center;gap:5px" }, ico("pin"), el("span", {}, (d.site_name || "موقع المستشفى") + " · لازم تكون في المكان عشان التسجيل يعدي")));
 
   const stats = el("div", { class: "stats", style: "margin-bottom:4px" },
     stat("متوقع", c.expected, ""), stat("حضر", c.present, "p"), stat("متأخر", c.late, "l"), stat("غايب", c.absent, "f"));
@@ -188,7 +197,7 @@ async function studentView() {
   (d.upcoming || []).forEach(u => {
     const dt = new Date(u.date + "T12:00:00");
     days.append(el("div", { class: "d " + (u.shift || "off") + (u.date === t.date ? " today" : "") },
-      el("div", { class: "small" }, DOW[dt.getDay()].slice(0, 3)), el("b", {}, dt.getDate()),
+      el("div", { class: "small" }, DOWS[dt.getDay()]), el("b", {}, dt.getDate()),
       el("div", { class: "small", style: "font-size:10px" }, u.shift === "long" ? "طويل" : u.shift === "night" ? "ليلي" : "راحة")));
   });
 
@@ -303,12 +312,12 @@ async function headView() {
   });
 
   const exportBar = el("div", { class: "row", style: "gap:8px;margin-top:4px" },
-    el("button", { class: "btn line sm", style: "flex:1", onclick: () => exportCSV(d) }, "⬇️ Excel"),
-    el("button", { class: "btn line sm", style: "flex:1", onclick: () => printReport(d) }, "🖨️ تقرير PDF"),
-    el("button", { class: "btn sm", style: "flex:0 0 auto", onclick: render }, "🔄"));
+    el("button", { class: "btn line sm", style: "flex:1", onclick: () => exportCSV(d) }, ico("dl"), "Excel"),
+    el("button", { class: "btn line sm", style: "flex:1", onclick: () => printReport(d) }, ico("print"), "تقرير PDF"),
+    el("button", { class: "btn sm", style: "flex:0 0 auto", onclick: render, "aria-label": "تحديث" }, ico("refresh")));
 
   v.replaceChildren(
-    el("div", { class: "banner" }, el("span", {}, "⏱️"), el("span", {}, "اللوحة بتتحدث لوحدها كل ٢٠ ثانية · آخر تحديث " + new Date().toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }))),
+    el("div", { class: "banner" }, ico("refresh"), el("span", {}, "اللوحة بتتحدث لوحدها كل ٢٠ ثانية · آخر تحديث " + new Date().toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }))),
     el("div", { class: "card" },
       el("div", { class: "row", style: "gap:8px" }, dateIn, depSel),
       el("div", { style: "height:12px" }),
@@ -319,7 +328,7 @@ async function headView() {
         el("span", { class: "chip sky" }, "داخل الشيفت دلوقتي: " + (c.in_now ?? 0)),
         el("span", { class: "chip bad" }, "غايب: " + (c.absent ?? 0))),
       el("div", { style: "height:10px" }), exportBar),
-    el("h2", { class: "sec" }, "الطلبة — " + DOW[new Date(d.date + "T12:00:00").getDay()] + " " + fmtDate(d.date)),
+    el("h2", { class: "sec" }, "الطلبة — " + DOWS[new Date(d.date + "T12:00:00").getDay()] + " " + fmtDate(d.date)),
     list,
     el("div", { class: "foot" }, "دوس على أي طالب تشوف تفاصيله أو تعدّل حالته."));
 }
@@ -617,7 +626,7 @@ function settingsTab(body, d) {
     el("div", { style: "font-weight:700" }, "موقع التسجيل (الجيو فينس)"),
     el("label", { class: "fld" }, "اسم المكان"), siteName,
     el("div", { class: "row", style: "gap:8px" }, el("div", { style: "flex:1" }, el("label", { class: "fld" }, "خط العرض"), lat), el("div", { style: "flex:1" }, el("label", { class: "fld" }, "خط الطول"), lng)),
-    el("button", { class: "btn line sm", onclick: async () => { try { const p = await geo(); lat.value = p.lat.toFixed(5); lng.value = p.lng.toFixed(5); toast("اتسجل موقعك الحالي"); } catch (e) { toast(e.message, 1); } } }, "📍 استخدم موقعي الحالي"),
+    el("button", { class: "btn line sm", onclick: async () => { try { const p = await geo(); lat.value = p.lat.toFixed(5); lng.value = p.lng.toFixed(5); toast("اتسجل موقعك الحالي"); } catch (e) { toast(e.message, 1); } } }, ico("pin"), "استخدم موقعي الحالي"),
     el("label", { class: "fld" }, "نطاق القبول (متر)"), rad,
     el("div", { style: "height:6px" }),
     el("div", { style: "font-weight:700" }, "مواعيد الشيفتات"),
