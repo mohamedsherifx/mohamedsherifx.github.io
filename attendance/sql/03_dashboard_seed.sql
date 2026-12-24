@@ -130,3 +130,16 @@ begin
 end $f$;
 
 grant execute on all functions in schema public to anon, authenticated;
+create or replace function demo_clear(p_token text) returns jsonb
+language plpgsql security definer set search_path=public, extensions as $f$
+declare v users;
+begin
+  v := auth_user(p_token);
+  if v.id is null or v.role<>'admin' then return j_err('مش مسموح'); end if;
+  delete from attendance where true; delete from roster where true; delete from credentials where true;
+  delete from challenges where true; delete from sessions where user_id<>v.id;
+  delete from users where role='student' and true; delete from students where true;
+  insert into settings(key,value) values ('demo','{"on":false}') on conflict (key) do update set value=excluded.value;
+  return j_ok('{}'::jsonb);
+end $f$;
+grant execute on all functions in schema public to anon, authenticated;

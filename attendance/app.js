@@ -448,6 +448,10 @@ async function adminView() {
   v.replaceChildren(
     demoOn ? el("div", { class: "banner" }, el("span", { class: "chip warn", style: "flex:0 0 auto" }, "تجريبي"), el("span", { style: "flex:1" }, "البيانات اللي في النظام دلوقتي تجريبية (روستر وأسماء وهمية)."),
       el("button", { class: "btn sm line", onclick: resetDemo }, "رجّع البيانات التجريبية")) : null,
+    el("div", { class: "card tight" },
+      el("div", { style: "font-weight:700;margin-bottom:4px" }, "البدء الفعلي"),
+      el("div", { class: "small muted", style: "margin-bottom:8px" }, "لما تكون جاهز تشتغل ببيانات حقيقية: امسح البيانات التجريبية، وبعدها ضيف الطلبة وارفع الروستر الحقيقي."),
+      el("button", { class: "btn danger", onclick: clearDemo }, "امسح البيانات التجريبية وابدأ فاضي")),
     el("div", { class: "card tight" }, bar),
     body);
 
@@ -645,6 +649,12 @@ function settingsTab(body, d) {
     el("label", { class: "fld" }, "سماحية التأخير (دقيقة)"), grace,
     el("button", { class: "btn", onclick: save }, "حفظ الإعدادات")),
     el("div", { class: "card tight small muted" }, "أي تسجيل خارج النطاق ده بيظهر لرئيس التمريض بحالة «مراجعة»، ومش بيتمسح لوحده."));
+}
+
+async function clearDemo() {
+  if (!confirm("هيمسح كل الطلبة والروستر والحضور. متأكد؟")) return;
+  if (!confirm("تأكيد أخير: البيانات مش هترجع.")) return;
+  try { await call("demo_clear"); toast("اتمسحت، ابدأ ضيف الطلبة"); render(); } catch (e) { toast(e.message, 1); }
 }
 
 async function resetDemo() {
