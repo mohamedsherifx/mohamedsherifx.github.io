@@ -452,7 +452,9 @@ function qrSheet() {
   const fill = el("div", { style: "height:100%;background:var(--sky);width:100%;transition:width 1s linear" });
   bar.append(fill);
   const left = el("div", { class: "small muted" });
-  box.append(info, sub, qrBox, bar, left,
+  const codeTxt = el("div", { style: "direction:ltr;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;line-height:1.5;word-break:break-all;background:#f1f5fb;border:1px solid #dbe6f4;border-radius:10px;padding:9px 10px;width:100%;user-select:all;-webkit-user-select:all;text-align:center" }, "—");
+  const codeLabel = el("div", { class: "small muted", style: "text-align:center" }, "أو اكتب الكود ده في «عندي الكود بالنص»");
+  box.append(info, sub, qrBox, bar, left, codeLabel, codeTxt,
     el("div", { class: "small muted" }, "الكود بيتغير كل دقيقة، وبيتأكد إن الطالب واقف في القسم في الشيفت الصح. صورة قديمة للكود مش بتنفع."));
   sheet("كود الحضور", box);
   let timer, deadline = 0;
@@ -467,6 +469,7 @@ function qrSheet() {
       const r = await call("qr_current", { p_dept: S.headDept ? +S.headDept : null });
       info.textContent = (r.dept_name || "القسم") + " · " + (SHIFT[r.shift] || r.shift);
       sub.textContent = "الشيفت الحالي";
+      codeTxt.textContent = r.code;
       const q = qrcode(0, "M"); q.addData(r.code); q.make();
       qrBox.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
       const svg = qrBox.querySelector("svg");
