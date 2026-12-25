@@ -51,7 +51,7 @@ end $f$;
 -- called by the edge function only: is this code real, current, and unused?
 create or replace function svc_check_qr(p_student uuid, p_code text) returns jsonb
 language plpgsql security definer set search_path=public, extensions as $f$
-declare parts text[]; d int; sh text; w bigint; sig text; s students; cur record; wnow bigint; secs int;
+declare parts text[]; d int; sh text; w bigint; sig text; s students; cur record; wnow bigint; secs int; a attendance;
 begin
   if coalesce(p_code,'') = '' then return j_err('لازم تمسح كود الشيفت اللي على شاشة القسم'); end if;
   parts := string_to_array(trim(p_code), '.');
@@ -71,6 +71,14 @@ begin
   if cur.work_date is null then return j_err('مفيش شيفت جاري دلوقتي'); end if;
   if cur.shift <> sh then return j_err('الكود ده لشيفت تاني (' || sh || ')'); end if;
   if exists(select 1 from qr_uses where student_id=p_student and win=w and dept=d) then
+    -- he already used this code: say where he actually stands, not "code already used"
+    select * into cur from _current_shift(p_student, now());
+    if cur.work_date is not null then
+      select * into a from attendance where student_id=p_student and work_date=cur.work_date and shift=cur.shift;
+      if a.check_in_at is not null then
+        return j_err('سجلت حضور الشيفت ده الساعة ' || to_char(a.check_in_at at time zone 'Africa/Cairo','HH24:MI'));
+      end if;
+    end if;
     return j_err('الكود ده اتستخدم قبل كده');
   end if;
   insert into qr_uses(student_id,win,dept,shift) values (p_student,w,d,sh);
