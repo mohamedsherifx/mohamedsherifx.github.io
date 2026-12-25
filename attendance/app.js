@@ -47,8 +47,13 @@ function sessionLost() {
 }
 const isSessionErr = m => /الجلسة انتهت/.test(m || "");
 
+async function safeFetch(url, opts) {
+  try { return await fetch(url, opts); }
+  catch (e) { const err = new Error(NET_MSG); err.name = "NetError"; throw err; }
+}
+
 async function rpc(fn, params = {}) {
-  const r = await fetch(`${CFG.url}/rest/v1/rpc/${fn}`, {
+  const r = await safeFetch(`${CFG.url}/rest/v1/rpc/${fn}`, {
     method: "POST",
     headers: { apikey: CFG.anon, Authorization: `Bearer ${CFG.anon}`, "Content-Type": "application/json" },
     body: JSON.stringify(params)
@@ -64,7 +69,7 @@ const call = (fn, extra = {}) => rpc(fn, { p_token: S.token, ...extra });
 /* كل عمليات البصمة بتتحقق من السيرفر (Edge Function) قبل أي كتابة */
 const FN = CFG.url + "/functions/v1/verify-webauthn";
 async function fn(body) {
-  const r = await fetch(FN, {
+  const r = await safeFetch(FN, {
     method: "POST",
     headers: { apikey: CFG.anon, Authorization: `Bearer ${CFG.anon}`, "Content-Type": "application/json" },
     body: JSON.stringify(body)
@@ -308,8 +313,10 @@ function enrolSheet(d) {
   return box;
 }
 
+const NET_MSG = "مفيش نت، جرّب تاني";
 function friendly(e) {
   const n = e?.name || "";
+  if (n === "NetError") return NET_MSG;
   if (n === "NotAllowedError") return "البصمة اتلغت أو مرفوضة، جرّب تاني";
   if (n === "InvalidStateError") return "الجهاز ده متسجل بالفعل";
   if (n === "SecurityError") return "المتصفح مش سامح بالبصمة على الصفحة دي";
