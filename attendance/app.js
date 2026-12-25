@@ -347,8 +347,10 @@ async function doMark(kind, btn, qr) {
     if ((r.flags || []).includes("outside_geofence")) toast("تنبيه: موقعك بعيد عن المستشفى، التسجيل اتسجل كمحتاج مراجعة", 1);
     await render();
   } catch (e) {
-    if (e.message === "__ENROLL__") { toast("لازم تفعّل البصمة الأول"); sheet("البصمة والجهاز", enrolSheet({ enrolled: false })); }
-    else if (!isSessionErr(e.message)) toast(friendly(e), 1);
+    const msg = e?.message || "";
+    if (msg === "__ENROLL__") { toast("لازم تفعّل البصمة الأول"); sheet("البصمة والجهاز", enrolSheet({ enrolled: false })); }
+    else if (/^سجلت حضور/.test(msg)) toast(msg);            // already recorded: a confirmation, not a failure
+    else if (!isSessionErr(msg)) toast(friendly(e), 1);
   } finally { if (btn && btn.tagName === "BUTTON") { btn.disabled = false; btn.textContent = old; } }
 }
 
