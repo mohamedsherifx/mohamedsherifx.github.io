@@ -108,7 +108,7 @@ async function wipeAll() {
 
 /* ---------------- prefs (localStorage) ---------------- */
 const PREFS_KEY = 'icubook:prefs';
-const PREFS = Object.assign({ theme: 'light', fs: 1, serif: true, mode: 'text', zoom: 1 }, (() => {
+const PREFS = Object.assign({ theme: 'light', fs: 1, fsPx: 18, serif: true, mode: 'text', zoom: 1 }, (() => {
   try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'); } catch (e) { return {}; }
 })());
 function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(PREFS)); } catch (e) {} }
@@ -118,7 +118,7 @@ const S = {
   pdf: null, meta: null, toc: [], heads: [],
   total: 0, page: 1, mode: PREFS.mode || 'text',
   texts: {}, indexedUpTo: 0, indexing: false, indexBusyPage: null,
-  loading: null, sheet: null, ready: false, topics: {}, hits: [], q: ''
+  loading: null, sheet: null, ready: false, topics: {}, hits: [], hitAt: -1, q: '', pendingJump: '', vis: {}
 };
 
 const app = $('#app');
@@ -481,70 +481,237 @@ async function buildTopics() {
   S.topics = topics;
   try { await kvSet('topics', topics); } catch (e) {}
 }
-
 /* ============================================================
-   البحث بالموضوع: بيجمّع النتايج بالفصل والقسم + مقتطف
+   البحث بالموضوع: تطبيع + مطابقة جذور + ترتيب + مقتطف مظلّل
    ============================================================ */
 function plainOf(t) {
   return String(t || '').replace(/\u0001\d*\u0002/g, ' ').replace(/[\u0001\u0002]/g, ' ').replace(/\s+/g, ' ');
 }
-function normOf(t) {
-  return plainOf(t).toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+
+/* تطبيع بطول ثابت: كل حرف بيتحوّل لحرف واحد، فالمواضع هنا هي نفسها
+   مواضع النص الأصلي، وبنقطّع المقتطف من النص الأصلي بالظبط */
+const TASHKEEL = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g;
+function normKeepLen(t) {
+  return String(t || '')
+    .toLowerCase()
+    .replace(TASHKEEL, ' ')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
+    .replace(/[‘’‛]/g, "'")
+    .replace(/[^a-z0-9\u00C0-\u024F\u0600-\u06FF\s]/g, ' ');
 }
+
 function termsFrom(q) {
-  return String(q || '').toLowerCase()
-    .split(/[^a-z0-9\u0600-\u06FF'-]+/)
+  return normKeepLen(q).split(/\s+/)
     .filter(t => t.length > 1 && !STOPSET[t])
     .slice(0, 6);
 }
-function snippetAround(text, terms) {
-  const low = text.toLowerCase();
-  let at = -1, len = 0;
-  for (const t of terms) {
-    const i = low.indexOf(t);
-    if (i > -1 && (at === -1 || i < at)) { at = i; len = t.length; }
+
+/* الكلمة بتطابق لو هي نفسها، أو لو بتبدأ بأول ٥ حروف من كلمة البحث
+   (sepsis → sepsis، vasopressor → vasopressors). الكلمات القصيرة
+   لازم تطابق كاملة. */
+const PREFIX_MIN = 5;
+function prefOf(t) { return t.length >= PREFIX_MIN ? t.slice(0, PREFIX_MIN) : t; }
+
+function scanTerm(low, term) {
+  const pref = prefOf(term);
+  const whole = term.length < PREFIX_MIN;
+  let i = 0, ex = 0, pr = 0, first = -1, wlen = 0;
+  while (true) {
+    i = low.indexOf(pref, i);
+    if (i < 0) break;
+    const before = i === 0 ? ' ' : low.charAt(i - 1);
+    if (before !== ' ') { i += 1; continue; }
+    let j = i;
+    while (j < low.length && low.charAt(j) !== ' ') j++;
+    const word = low.slice(i, j);
+    if (word === term) { ex++; if (first < 0) { first = i; wlen = j - i; } }
+    else if (!whole) { pr++; if (first < 0) { first = i; wlen = j - i; } }
+    i = j;
   }
-  if (at === -1) at = 0;
-  const from = Math.max(0, at - 70);
-  const to = Math.min(text.length, at + 190);
-  let s = text.slice(from, to).trim();
-  if (from > 0) s = '… ' + s;
-  if (to < text.length) s = s + ' …';
-  let html = esc(s);
-  for (const t of terms) {
-    try {
-      html = html.replace(new RegExp('(' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi'), '<mark>$1</mark>');
-    } catch (e) {}
+  return { ex: ex, pr: pr, first: first, wlen: wlen, count: ex + pr };
+}
+
+/* مسافة تعديل واحدة: حرف زايد أو ناقص أو متغيّر */
+function oneEdit(a, b) {
+  let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length) {
+    if (a.charAt(i) === b.charAt(j)) { i++; j++; continue; }
+    if (++d > 1) return false;
+    if (a.length > b.length) i++;
+    else if (b.length > a.length) j++;
+    else { i++; j++; }
   }
+  return true;
+}
+
+/* مقتطف حوالي أول مطابقة، والكلمة المطابقة ملفوفة في mark */
+function excerpt(plain, spans) {
+  if (!plain) return '';
+  const at = spans.length ? spans[0].at : 0;
+  let from = Math.max(0, at - 80);
+  let to = Math.min(plain.length, at + 170);
+  if (from > 0) { const sp = plain.indexOf(' ', from); if (sp > -1 && sp < at) from = sp + 1; }
+  if (to < plain.length) { const sp = plain.lastIndexOf(' ', to); if (sp > at) to = sp; }
+  let html = '', cur = from;
+  for (const s of spans) {
+    const a = Math.max(s.at, from), b = Math.min(s.at + s.len, to);
+    if (b <= a) continue;
+    if (a < cur) continue;
+    html += esc(plain.slice(cur, a)) + '<mark>' + esc(plain.slice(a, b)) + '</mark>';
+    cur = b;
+  }
+  html += esc(plain.slice(cur, to));
+  if (from > 0) html = '… ' + html;
+  if (to < plain.length) html += ' …';
   return html;
+}
+
+function sortHits(a, b) {
+  return (a.all - b.all) || ((b.ex > 0 ? 1 : 0) - (a.ex > 0 ? 1 : 0)) || (b.count - a.count) || (a.p - b.p);
 }
 
 let searchToken = 0;
 async function runSearch(q, paint) {
   const my = ++searchToken;
   const terms = termsFrom(q);
-  if (!terms.length) { if (paint) paint([], true); return []; }
+  S.q = q;
+  if (!terms.length) { S.hits = []; if (paint) paint({ hits: [], fuzzy: [], done: true, terms: terms }); return { hits: [], fuzzy: [] }; }
+
   const toc = mergedToc();
   const chapters = chaptersOf(toc);
+  const totals = {};
+  terms.forEach(t => { totals[t] = 0; });
   const hits = [];
+
   for (let p = 1; p <= S.total; p++) {
     const raw = S.texts[p];
     if (!raw) continue;
-    const low = normOf(raw);
-    let ok = true;
-    for (const t of terms) { if (low.indexOf(t) === -1) { ok = false; break; } }
-    if (!ok) continue;
-    const sec = sectionAt(toc, p);
-    const chap = chapterAt(toc, chapters, p);
-    let count = 0;
-    for (const t of terms) { let i = low.indexOf(t), c = 0; while (i > -1 && c < 30) { c++; i = low.indexOf(t, i + t.length); } count += c; }
-    hits.push({ p: p, chapter: chap.title, section: sec ? sec.title : '', snip: snippetAround(plainOf(raw), terms), count: count });
-    if (hits.length >= 300) break;
-    if (p % 120 === 0) { if (my !== searchToken) return hits; await sleep(0); if (paint) paint(hits, false); }
+    const plain = plainOf(raw);
+    if (!plain) continue;
+    const low = normKeepLen(plain);
+    let all = 0, count = 0, ex = 0;
+    const spans = [];
+    for (const t of terms) {
+      const r = scanTerm(low, t);
+      if (!r.count) { all = 1; continue; }
+      totals[t] += r.count;
+      count += r.count; ex += r.ex;
+      spans.push({ at: r.first, len: r.wlen });
+    }
+    if (!count) continue;
+    spans.sort((a, b) => a.at - b.at);
+    const chap = chapterAt(toc, chapters, p), sec = sectionAt(toc, p);
+    hits.push({
+      p: p, chapter: chap ? chap.title : '', section: sec ? sec.title : '',
+      count: count, ex: ex, all: all, snip: excerpt(plain, spans)
+    });
+    if (p % 120 === 0) {
+      if (my !== searchToken) return { hits: hits, fuzzy: [] };
+      await sleep(0);
+      if (paint) paint({ hits: hits.slice().sort(sortHits).slice(0, 300), fuzzy: [], done: false, terms: terms, near: [] });
+    }
   }
-  hits.sort((a, b) => b.count - a.count);
-  if (my === searchToken && paint) paint(hits, true);
-  return hits;
+
+  /* الكلمات اللي مالهاش ولا نتيجة: نجرّب خطأ إملائي واحد */
+  const near = terms.filter(t => !totals[t] && t.length >= 5);
+  const fuzzy = [];
+  if (near.length) {
+    for (let p = 1; p <= S.total; p++) {
+      const raw = S.texts[p];
+      if (!raw) continue;
+      const plain = plainOf(raw);
+      const low = normKeepLen(plain);
+      let count = 0;
+      const spans = [];
+      for (const t of near) {
+        let i = 0;
+        while (i < low.length) {
+          while (i < low.length && low.charAt(i) === ' ') i++;
+          let j = i;
+          while (j < low.length && low.charAt(j) !== ' ') j++;
+          const w = low.slice(i, j);
+          if (w && w !== t && Math.abs(w.length - t.length) <= 1 && oneEdit(w, t)) {
+            count++;
+            if (spans.length < 4) spans.push({ at: i, len: j - i });
+          }
+          i = j;
+        }
+      }
+      if (count) {
+        spans.sort((a, b) => a.at - b.at);
+        const chap = chapterAt(toc, chapters, p), sec = sectionAt(toc, p);
+        fuzzy.push({
+          p: p, chapter: chap ? chap.title : '', section: sec ? sec.title : '',
+          count: count, ex: 0, all: 0, snip: excerpt(plain, spans)
+        });
+      }
+      if (p % 120 === 0) {
+        if (my !== searchToken) return { hits: hits, fuzzy: fuzzy };
+        await sleep(0);
+        if (paint) paint({ hits: hits.slice().sort(sortHits).slice(0, 300), fuzzy: fuzzy.slice().sort(sortHits).slice(0, 80), done: false, terms: terms, near: near });
+      }
+    }
+  }
+
+  const out = {
+    hits: hits.sort(sortHits).slice(0, 300),
+    fuzzy: fuzzy.sort(sortHits).slice(0, 80),
+    done: true, terms: terms, near: near
+  };
+  if (my === searchToken) {
+    S.hits = out.hits.map(h => h.p);
+    S.hitAt = -1;
+    if (paint) paint(out);
+  }
+  return out;
+}
+
+/* ---------------- التنقّل بين النتايج جوه القارئ ---------------- */
+function showSnav() {
+  const bar = $('#snav');
+  if (!bar) return;
+  if (!S.hits || S.hits.length < 2) { bar.hidden = true; return; }
+  bar.hidden = false;
+  const lbl = $('#slbl');
+  if (lbl) lbl.textContent = 'نتيجة ' + ar((S.hitAt < 0 ? 0 : S.hitAt) + 1) + ' من ' + ar(S.hits.length);
+  const a = $('#sprev'), b = $('#snext');
+  if (a) a.disabled = S.hitAt <= 0;
+  if (b) b.disabled = S.hitAt >= S.hits.length - 1;
+}
+
+function stepHit(d) {
+  if (!S.hits || !S.hits.length) return;
+  const i = clamp((S.hitAt < 0 ? 0 : S.hitAt) + d, 0, S.hits.length - 1);
+  if (i === S.hitAt) return;
+  S.hitAt = i;
+  S.pendingJump = termsFrom(S.q)[0] || '';
+  goPage(S.hits[i]);
+  showSnav();
+}
+
+/* بعد ما ننطّ للصفحة، بنوّض على أول سطر فيه الكلمة */
+function flashMatch(term) {
+  if (!term || S.mode === 'page') return;
+  const body = $('#rbody');
+  if (!body) return;
+  const pref = prefOf(normKeepLen(term).trim());
+  if (!pref) return;
+  const nodes = $$('.txt p, .txt h2, .txt h3', body);
+  for (const n of nodes) {
+    const low = normKeepLen(n.textContent || '');
+    const i = low.indexOf(pref);
+    if (i < 0) continue;
+    const before = i === 0 ? ' ' : low.charAt(i - 1);
+    if (before !== ' ') continue;
+    n.classList.add('hitline');
+    try { n.scrollIntoView({ block: 'center' }); } catch (e) { n.scrollIntoView(); }
+    setTimeout(() => n.classList.remove('hitline'), 2600);
+    return;
+  }
 }
 
 /* ============================================================
@@ -625,6 +792,12 @@ function renderReader() {
     </div>
     <div class="progress"><i id="pbar"></i></div>
     <div class="rbody" id="rbody"><div class="page"><div class="empty">بيحمّل…</div></div></div>
+    <div class="snav" id="snav" hidden>
+      <button id="snext" aria-label="النتيجة اللي بعدها">›</button>
+      <span class="lbl" id="slbl">—</span>
+      <button id="sprev" aria-label="النتيجة اللي قبلها">‹</button>
+      <button class="x" id="sclose" aria-label="قفل البحث">✕</button>
+    </div>
     <div class="rfoot">
       <button class="nav" id="bprev">‹</button>
       <button class="mid" id="bgoto">صفحة <b id="mp">١</b> <span class="sl" id="mt">من —</span></button>
@@ -639,6 +812,9 @@ function renderReader() {
   $('#bgoto').addEventListener('click', () => openGoto());
   $('#bprev').addEventListener('click', () => goPage(S.page - 1));
   $('#bnext').addEventListener('click', () => goPage(S.page + 1));
+  $('#sprev').addEventListener('click', () => stepHit(-1));
+  $('#snext').addEventListener('click', () => stepHit(1));
+  $('#sclose').addEventListener('click', () => { S.hits = []; S.hitAt = -1; showSnav(); });
 
   bindGestures($('#rbody'));
   bindScrollSave($('#rbody'));
@@ -654,7 +830,10 @@ function bindGestures(el) {
     if (e.touches.length) return;
     const t = e.changedTouches[0];
     const dx = t.clientX - x0, dy = t.clientY - y0, dt = Date.now() - t0;
-    if (dt > 700 || Math.abs(dx) < 55 || Math.abs(dy) > 60) return;
+    const sel = window.getSelection && window.getSelection();
+    if (sel && String(sel).length) return;
+    if (dt > 700 || Math.abs(dx) < 60 || Math.abs(dy) > 60) return;
+    if (Math.abs(dx) < Math.abs(dy) * 1.6) return;
     // نص الكتاب إنجليزي: السحب لليسار = الصفحة اللي بعدها
     if (dx < 0) goPage(S.page + 1); else goPage(S.page - 1);
   }, { passive: true });
@@ -671,6 +850,79 @@ function bindScrollSave(el) {
       kvSet('pos', { p: S.page, y: Math.round(y * 1000) / 1000, mode: S.mode }).catch(() => {});
     }, 400);
   }, { passive: true });
+}
+
+/* ---------------- صورة الصفحة جوه وضع النص ---------------- */
+const FIG_WORDS = 40;
+async function pageHasVisual(p) {
+  if (S.vis[p] !== undefined) return S.vis[p];
+  let v = false;
+  try {
+    const pg = await S.pdf.getPage(p);
+    const ops = await pg.getOperatorList();
+    const O = pdfjsLib.OPS || {};
+    const want = [O.paintImageXObject, O.paintInlineImageXObject, O.paintImageMaskXObject, O.paintJpegXObject];
+    for (const fn of ops.fnArray) { if (want.indexOf(fn) > -1) { v = true; break; } }
+  } catch (e) { v = false; }
+  S.vis[p] = v;
+  return v;
+}
+
+async function maybeFigure(p, text) {
+  if (S.mode !== 'text' || !S.pdf) return;
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean).length;
+  let visual = words < FIG_WORDS;
+  if (!visual) visual = await pageHasVisual(p);
+  if (!visual) return;
+  if (S.page !== p || S.mode !== 'text') return;
+  const body = $('#rbody');
+  if (!body || $('.pagefig', body)) return;
+  const fig = document.createElement('figure');
+  fig.className = 'pagefig';
+  fig.innerHTML = '<div class="figph">بيجهّز صورة الصفحة…</div>' +
+    '<figcaption>الصفحة دي فيها جدول أو شكل — دوس على الصورة تفتحها بحجم كامل</figcaption>';
+  const pg1 = $('.page', body), foot = $('.pagefoot', body);
+  /* لو الصفحة كلها صورة، بنشيل سطر «مفيش نص» عشان الصورة بقت هي المحتوى */
+  const tiny = $('.txt .tiny', body);
+  if (tiny && !$$('.txt p:not(.tiny)', body).length) tiny.remove();
+  if (pg1 && foot) pg1.insertBefore(fig, foot);
+  else if (pg1) pg1.appendChild(fig);
+  else body.appendChild(fig);
+  fig.addEventListener('click', () => {
+    S.mode = 'page'; PREFS.mode = 'page'; savePrefs();
+    goPage(p);
+  });
+  lazyFigure(fig, p);
+}
+
+function lazyFigure(fig, p) {
+  const draw = async () => {
+    if (!fig.isConnected) return;
+    try {
+      const pg = await S.pdf.getPage(p);
+      const vp1 = pg.getViewport({ scale: 1 });
+      const avail = Math.max(220, (fig.clientWidth || (window.innerWidth - 56)) - 2);
+      const css = avail / vp1.width;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const vp = pg.getViewport({ scale: css * dpr });
+      const cv = document.createElement('canvas');
+      cv.width = Math.floor(vp.width);
+      cv.height = Math.floor(vp.height);
+      cv.style.width = Math.floor(vp1.width * css) + 'px';
+      cv.style.height = Math.floor(vp1.height * css) + 'px';
+      await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+      if (!fig.isConnected) return;
+      const ph = $('.figph', fig); if (ph) ph.remove();
+      fig.insertBefore(cv, fig.firstChild);
+    } catch (e) {
+      const ph = $('.figph', fig); if (ph) ph.textContent = 'مقدرتش أرسم الصورة — افتح الصفحة في وضع «صفحة»';
+    }
+  };
+  if (!('IntersectionObserver' in window)) { draw(); return; }
+  const io = new IntersectionObserver(es => {
+    for (const e of es) if (e.isIntersecting) { io.disconnect(); draw(); }
+  }, { rootMargin: '320px' });
+  io.observe(fig);
 }
 
 async function paintChrome() {
@@ -738,23 +990,73 @@ async function paintPage(resetScroll) {
   }
   if (!html) html = '<p class="tiny">الصفحة دي مفيش فيها نص (غالبًا صورة أو جدول). جرّب وضع «صفحة».</p>';
 
-  body.innerHTML = '<div class="page ltr"><div class="txt' + (PREFS.serif ? '' : ' sans') + '" style="--fs:' + PREFS.fs + '">' + html + '</div>' + pageFoot() + '</div>';
+  const fsVar = (fsNow() / 18).toFixed(3);
+  body.innerHTML = '<div class="page ltr"><div class="txt' + (PREFS.serif ? '' : ' sans') + '" style="--fs:' + fsVar + '">' + html + '</div>' + pageFoot() + '</div>';
   if (resetScroll) body.scrollTop = 0;
   bindFoot();
+  if (my === paintToken) maybeFigure(S.page, text);
+}
+
+/* حجم خط القراءة بالبكسل */
+const FS_STEPS = [15, 16, 17, 18, 19, 20, 22, 24, 26];
+const FS_DEFAULT = 18;
+function fsNow() {
+  const v = Number(PREFS.fsPx) || FS_DEFAULT;
+  return clamp(v, FS_STEPS[0], FS_STEPS[FS_STEPS.length - 1]);
+}
+function fsIndex(px) {
+  const v = clamp(Number(px) || FS_DEFAULT, FS_STEPS[0], FS_STEPS[FS_STEPS.length - 1]);
+  let best = 0, bd = Infinity;
+  for (let i = 0; i < FS_STEPS.length; i++) { const d = Math.abs(FS_STEPS[i] - v); if (d < bd) { bd = d; best = i; } }
+  return best;
+}
+function setFs(px) {
+  const n = FS_STEPS[fsIndex(px)];
+  if (n === fsNow()) return;
+  PREFS.fsPx = n; savePrefs();
+  repaintKeepReading();
+}
+
+/* يعيد الرسم وبيرجّع أول سطر كان ظاهر مكانه (مهم لما حجم الخط يتغيّر) */
+function repaintKeepReading() {
+  const body = $('#rbody');
+  let anchor = null;
+  if (body) {
+    const top = body.getBoundingClientRect().top;
+    const nodes = $$('.txt p, .txt h2, .txt h3', body);
+    for (let i = 0; i < nodes.length; i++) {
+      const r = nodes[i].getBoundingClientRect();
+      if (r.bottom > top + 4) { anchor = { i: i, off: r.top - top }; break; }
+    }
+  }
+  Promise.resolve(paintPage(false)).then(() => {
+    if (!anchor) return;
+    const b = $('#rbody');
+    if (!b) return;
+    const nodes = $$('.txt p, .txt h2, .txt h3', b);
+    const n = nodes[Math.min(anchor.i, nodes.length - 1)];
+    if (!n) return;
+    b.scrollTop = b.scrollTop + (n.getBoundingClientRect().top - b.getBoundingClientRect().top) - anchor.off;
+  });
 }
 
 function pageFoot() {
   const z = PREFS.zoom || 1;
   const zi = zoomIndex(z);
   const label = '×' + ar(String(ZOOM_STEPS[zi]).replace('.', '٫'));
+  const fi = fsIndex(fsNow());
   return `<div class="pagefoot">
-    <span>صفحة ${ar(S.page)} من ${ar(S.total)}</span>
+    <button class="pgno" data-goto="1">صفحة ${ar(S.page)} من ${ar(S.total)}</button>
     <span class="footctl">
       ${S.mode === 'page' ? `<span class="zoomrow">
         <button class="zbtn" data-z="-1" ${zi <= 0 ? 'disabled' : ''} aria-label="تصغير">−</button>
         <button class="zval" data-zr="1" aria-label="إرجاع الحجم الأصلي">${label}</button>
         <button class="zbtn" data-z="1" ${zi >= ZOOM_STEPS.length - 1 ? 'disabled' : ''} aria-label="تكبير">+</button>
-      </span>` : ''}
+      </span>` : `<span class="fszrow">
+        <button class="fbtn" data-fz="-1" ${fi <= 0 ? 'disabled' : ''} aria-label="تصغير الخط">A−</button>
+        <button class="fval" data-fzr="1" aria-label="حجم الخط الافتراضي">${ar(fsNow())}</button>
+        <button class="fbtn" data-fz="1" ${fi >= FS_STEPS.length - 1 ? 'disabled' : ''} aria-label="تكبير الخط">A+</button>
+      </span>`}
       <button data-m="text" class="${S.mode === 'text' ? 'on' : ''}">نص</button>
       <button data-m="page" class="${S.mode === 'page' ? 'on' : ''}">صفحة</button>
     </span>
@@ -802,6 +1104,13 @@ function bindFoot() {
     PREFS.zoom = 1; savePrefs();
     repaintKeepScroll();
   }));
+  $$('.pagefoot [data-fz]').forEach(b => b.addEventListener('click', () => {
+    const step = parseInt(b.dataset.fz, 10) || 0;
+    const i = clamp(fsIndex(fsNow()) + step, 0, FS_STEPS.length - 1);
+    setFs(FS_STEPS[i]);
+  }));
+  $$('.pagefoot [data-fzr]').forEach(b => b.addEventListener('click', () => setFs(FS_DEFAULT)));
+  $$('.pagefoot [data-goto]').forEach(b => b.addEventListener('click', () => openGoto()));
 }
 
 async function paintImage(my) {
@@ -848,6 +1157,10 @@ async function goPage(p, resetScroll) {
   kvSet('pos', { p: n, y: 0, mode: S.mode }).catch(() => {});
   await paintPage(resetScroll !== false);
   const b = $('#rbody'); if (b) b.scrollTop = 0;
+  if (S.pendingJump) {
+    const t = S.pendingJump; S.pendingJump = '';
+    setTimeout(() => flashMatch(t), 60);
+  }
 }
 
 /* ============================================================
@@ -960,43 +1273,65 @@ function openToc(keepOpen) {
 
 /* ---------------- البحث ---------------- */
 function openSearch(seed) {
+  const startQ = String(seed || S.q || '').trim();
   const sh = sheetOpen('search', 'بحث في الكتاب', `
-    <div class="searchbar" style="padding:0 0 10px"><input id="sq" type="search" placeholder="اكتب موضوع… (sepsis، ARDS، vasopressor)" autocomplete="off" value="${esc(seed || '')}"></div>
-    <div id="sres"><div class="empty">${seed ? 'بيدوّر…' : 'اكتب كلمة أو موضوع، والنتايج بتتجمّع بالفصل والقسم.'}</div></div>`);
+    <div class="searchbar" style="padding:0 0 10px"><input id="sq" type="search" placeholder="اكتب موضوع… (sepsis، ARDS، vasopressor)" autocomplete="off" value="${esc(startQ)}"></div>
+    <div id="sres"><div class="empty">${startQ ? 'بيدوّر…' : 'اكتب كلمة أو موضوع، والنتايج بتتجمّع بالفصل والقسم.'}</div></div>`);
   const body = $('#sbody', sh);
   const input = $('#sq', body);
   const res = $('#sres', body);
   let t = null;
 
-  const paint = (hits, done) => {
-    if (!hits.length) {
-      res.innerHTML = '<div class="empty">مفيش نتايج لـ «' + esc(input.value.trim()) + '»' +
-        (S.indexedUpTo < S.total ? '<br><br>الفهرس لسه بيتبني (' + ar(Math.round(S.indexedUpTo / Math.max(1, S.total) * 100)) + '٪) — جرّب تاني بعد شوية.' : '') + '</div>';
-      return;
-    }
-    const groups = [];
-    const idx = {};
-    for (const h of hits) {
+  const groups = list => {
+    const order = [], idx = {};
+    for (const h of list) {
       const k = h.chapter || '—';
-      if (!(k in idx)) { idx[k] = groups.length; groups.push({ k: k, items: [] }); }
-      groups[idx[k]].items.push(h);
+      if (!(k in idx)) { idx[k] = order.length; order.push({ k: k, items: [] }); }
+      order[idx[k]].items.push(h);
     }
-    res.innerHTML = '<div class="res">' + groups.map(g =>
+    return order.map(g =>
       '<div class="ghead">' + esc(g.k) + ' <span>' + ar(g.items.length) + ' نتيجة</span></div>' +
       g.items.map(h => '<button class="hit" data-go="' + h.p + '">' +
         (h.section ? '<div class="hsec">' + esc(h.section) + '</div>' : '') +
         '<div class="snip">' + h.snip + '</div>' +
-        '<div class="hp">صفحة ' + ar(h.p) + '</div></button>').join('')
-    ).join('') + (done ? '' : '<div class="empty">بيكمّل…</div>') + '</div>';
+        '<div class="hp">صفحة ' + ar(h.p) + ' · <span class="n">' + ar(h.count) + '</span> مرة</div></button>').join('')
+    ).join('');
+  };
+
+  const wire = () => {
     $$('[data-go]', res).forEach(b => b.addEventListener('click', () => {
+      const p = parseInt(b.dataset.go, 10);
+      S.hitAt = S.hits.indexOf(p);
+      S.pendingJump = termsFrom(input.value)[0] || '';
       closeSheet();
-      goPage(parseInt(b.dataset.go, 10));
+      goPage(p);
+      showSnav();
     }));
+  };
+
+  const paint = (r) => {
+    const hits = r.hits || [], fuzzy = r.fuzzy || [];
+    S.hits = hits.map(h => h.p); S.hitAt = -1;
+    if (!hits.length && !fuzzy.length) {
+      if (!r.done) { res.innerHTML = '<div class="empty">بيدوّر…</div>'; return; }
+      res.innerHTML = '<div class="empty">مفيش نتايج لـ «' + esc(input.value.trim()) + '»' +
+        (S.indexedUpTo < S.total ? '<br><br>الفهرس لسه بيتبني (' + ar(Math.round(S.indexedUpTo / Math.max(1, S.total) * 100)) + '٪) — جرّب تاني بعد شوية.' : '') + '</div>';
+      return;
+    }
+    let html = '';
+    if (hits.length) {
+      html += '<div class="sumb">' + ar(hits.length) + ' صفحة فيها نتايج' + (r.done ? '' : ' · بيكمّل…') + '</div>' + groups(hits);
+    }
+    if (fuzzy.length) {
+      html += '<div class="ghead fz">قريب من «' + esc((r.near || []).join('، ')) + '» <span>' + ar(fuzzy.length) + ' صفحة</span></div>' + groups(fuzzy);
+    }
+    res.innerHTML = '<div class="res">' + html + '</div>';
+    wire();
   };
 
   const run = () => {
     const q = input.value.trim();
-    if (!q) { res.innerHTML = '<div class="empty">اكتب كلمة أو موضوع.</div>'; return; }
+    if (!q) { S.q = ''; res.innerHTML = '<div class="empty">اكتب كلمة أو موضوع.</div>'; return; }
     if (!S.indexedUpTo) { res.innerHTML = '<div class="empty">الفهرس لسه بيتبني. استنى شوية وجرّب تاني.</div>'; return; }
     runSearch(q, paint);
   };
@@ -1005,7 +1340,10 @@ function openSearch(seed) {
     clearTimeout(t);
     t = setTimeout(run, 260);
   });
-  setTimeout(() => { input.focus(); if (seed) run(); }, 240);
+  setTimeout(() => {
+    input.focus();
+    if (startQ) run();
+  }, 240);
 }
 
 /* ---------------- إعدادات ---------------- */
@@ -1014,7 +1352,7 @@ function openSettings() {
   const sh = sheetOpen('set', 'إعدادات القراءة', `
     <div class="setrow"><div class="lb">حجم الخط</div>
       <div class="seg" id="segfs">
-        ${[0.85, 1, 1.15, 1.35].map((v, i) => '<button data-fs="' + v + '" class="' + (Math.abs(PREFS.fs - v) < 0.01 ? 'on' : '') + '">' + ['ص', 'م', 'ك', 'أك'][i] + '</button>').join('')}
+        ${[[15, 'ص'], [18, 'م'], [21, 'ك'], [24, 'أك']].map(x => '<button data-fs="' + x[0] + '" class="' + (fsNow() === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('')}
       </div></div>
     <div class="setrow"><div class="lb">شكل الحرف</div>
       <div class="seg" id="segfont">
@@ -1042,7 +1380,7 @@ function openSettings() {
   const repaint = () => { closeSheet(); setTimeout(openSettings, 60); };
 
   $$('#segfs button', body).forEach(b => b.addEventListener('click', () => {
-    PREFS.fs = parseFloat(b.dataset.fs); savePrefs(); paintPage(false); repaint();
+    PREFS.fsPx = parseInt(b.dataset.fs, 10); savePrefs(); paintPage(false); repaint();
   }));
   $$('#segfont button', body).forEach(b => b.addEventListener('click', () => {
     PREFS.serif = b.dataset.serif === '1'; savePrefs(); paintPage(false); repaint();
@@ -1085,17 +1423,27 @@ function openSettings() {
 /* ---------------- انتقال لصفحة ---------------- */
 function openGoto() {
   const sh = sheetOpen('goto', 'انتقال لصفحة', `
-    <div class="searchbar" style="padding:0 0 12px"><input id="gp" type="number" inputmode="numeric" min="1" max="${S.total}" placeholder="رقم الصفحة (1–${S.total})" value="${S.page}"></div>
+    <div class="searchbar" style="padding:0 0 10px"><input id="gp" type="number" inputmode="numeric" min="1" max="${S.total}" placeholder="رقم الصفحة (1–${S.total})" value="${S.page}"></div>
+    <div class="gotorow">
+      <button class="btn" id="gm10">−١٠</button>
+      <button class="btn" id="gp10">+١٠</button>
+    </div>
     <button class="btn primary" id="gobtn">افتح الصفحة</button>
     <p class="note-sm">رقم الصفحة هنا هو رقم صفحة ملف الـPDF نفسه (ممكن يختلف عن رقم الصفحة المطبوع في الكتاب).</p>`);
   const body = $('#sbody', sh);
   const inp = $('#gp', body);
+  const bump = d => {
+    const cur = parseInt(inp.value, 10) || S.page;
+    inp.value = clamp(cur + d, 1, S.total);
+  };
   const go = () => {
     const p = parseInt(inp.value, 10);
     if (!p) return;
     closeSheet(); goPage(p);
   };
   $('#gobtn', body).addEventListener('click', go);
+  $('#gm10', body).addEventListener('click', () => bump(-10));
+  $('#gp10', body).addEventListener('click', () => bump(10));
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
 }
 
@@ -1142,6 +1490,7 @@ async function onFile(file) {
   S.toc = await outlineToToc(pdf);
   S.heads = [];
   S.texts = {};
+  S.vis = {};
   S.indexedUpTo = 0;
   S.page = 1;
   S.meta = { name: file.name, size: file.size, pages: S.total, title: title, added: Date.now(), body: S.body };

@@ -125,9 +125,50 @@ html[data-theme="dark"] .pagefoot button.on{color:var(--sky); border-color:var(-
 .zbtn:disabled{opacity:.3}
 .zval{min-width:54px; height:34px; border:0; background:none; color:var(--pg-ink); font-size:13px; font-weight:700; font-variant-numeric:tabular-nums; border-radius:999px; font-family:inherit; padding:0 6px}
 .zbtn:active:not(:disabled), .zval:active{background:var(--pg-line)}
+.pgno{border:0; background:none; padding:0; color:var(--pg-soft); font-family:inherit; font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap}
+/* في وضع النص الشريط بيفضل ملزوق تحت، عشان أزرار الخط والصفحة تفضل في الإيد */
+.page>.pagefoot{
+  position:sticky; bottom:0; z-index:5; margin-top:20px;
+  padding:8px 0 calc(6px + env(safe-area-inset-bottom));
+  background:var(--pg); border-top:1px solid var(--pg-line);
+}
+.fszrow{display:flex; align-items:center; gap:1px; border:1px solid var(--pg-line); border-radius:999px; padding:2px; background:var(--pg)}
+.fbtn{min-width:36px; height:34px; border:0; background:none; color:var(--pg-ink); font-size:13.5px; font-weight:700; border-radius:999px; font-family:inherit; padding:0; letter-spacing:.02em}
+.fval{min-width:34px; height:34px; border:0; background:none; color:var(--pg-ink); font-size:13px; font-weight:700; font-variant-numeric:tabular-nums; border-radius:999px; font-family:inherit; padding:0 4px}
+.fbtn:disabled{opacity:.3}
+.fbtn:active:not(:disabled), .fval:active{background:var(--pg-line)}
 
 /* page image mode */
 .imgwrap{padding:8px 8px 14px; overflow:auto; -webkit-overflow-scrolling:touch; direction:ltr}
+/* الوضع الليلي: الصفحة المبيّضة بتبقى خفيفة الضوء، من غير قلب للألوان */
+html[data-theme="dark"] .imgwrap canvas{filter:brightness(.72) contrast(1.02)}
+html[data-theme="dark"] .pagefig canvas{filter:brightness(.78) contrast(1.02)}
+
+/* صورة الصفحة اللي فيها جدول أو شكل، جوه وضع النص */
+.pagefig{margin:20px 0 8px; padding:0; border:1px solid var(--pg-line); border-radius:12px; overflow:hidden; background:var(--pg); direction:ltr}
+.pagefig canvas{display:block; width:100%; height:auto}
+.pagefig .figph{padding:30px 14px; text-align:center; color:var(--pg-soft); font-size:13px; font-family:"IBM Plex Sans Arabic",system-ui,sans-serif}
+.pagefig figcaption{padding:9px 12px; font-size:12px; line-height:1.5; color:var(--pg-soft); direction:rtl; text-align:right; border-top:1px solid var(--pg-line); font-family:"IBM Plex Sans Arabic",system-ui,sans-serif}
+
+/* شريط التنقّل بين نتايج البحث */
+.snav{display:flex; align-items:center; gap:8px; padding:7px 12px; background:var(--ui-bg); border-top:1px solid var(--ui-line); font-family:"IBM Plex Sans Arabic",system-ui,sans-serif; font-size:12.5px; color:var(--ui-ink)}
+.snav[hidden]{display:none}
+.snav .lbl{flex:1; text-align:center; font-variant-numeric:tabular-nums}
+.snav button{width:36px; height:30px; border:1px solid var(--ui-line); background:var(--ui-bg); color:var(--ui-ink); border-radius:999px; font-size:15px; font-family:inherit; padding:0}
+.snav button:disabled{opacity:.35}
+.snav button.x{border:0; color:var(--ui-muted); font-size:14px}
+.txt .hitline{background:#FFF3C4; border-radius:6px; box-shadow:0 0 0 6px #FFF3C4}
+html[data-theme="dark"] .txt .hitline{background:#4A3D12; box-shadow:0 0 0 6px #4A3D12}
+
+/* نتيجة بحث: عدّاد الصفحات و«قريب من» */
+.sumb{font-size:12.5px; color:var(--ui-muted); margin:2px 2px 10px; font-variant-numeric:tabular-nums}
+.res .ghead.fz{color:#8A5A00}
+html[data-ui="dark"] .res .ghead.fz{color:#E9B949}
+.hit .hp .n{color:var(--ui-ink); font-weight:600}
+
+/* صندوق روح لصفحة */
+.gotorow{display:flex; gap:8px; margin:0 0 10px}
+.gotorow .btn{flex:1; margin:0}
 .imgwrap canvas{display:block; margin:0 auto; border-radius:6px; box-shadow:0 2px 14px rgba(10,20,40,.16); background:#fff; direction:ltr}
 .imgwrap canvas.zoomed{max-width:none}
 
