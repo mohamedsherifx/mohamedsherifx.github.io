@@ -114,8 +114,20 @@ html[data-theme="dark"] .reader{--ui-ink:#EAF1FA}
 .pagefoot button.on{color:var(--navy); border-color:var(--navy); font-weight:700}
 html[data-theme="dark"] .pagefoot button.on{color:var(--sky); border-color:var(--sky)}
 
+/* في وضع الصفحة الشريط بره منطقة التمرير، فبيفضل ظاهر وانت مكبّر */
+.rbody>.pagefoot{
+  position:sticky; bottom:0; z-index:5; margin-top:0; padding:8px 12px calc(8px + env(safe-area-inset-bottom));
+  background:var(--pg); border-top:1px solid var(--pg-line);
+}
+.footctl{display:flex; gap:6px; align-items:center}
+.zoomrow{display:flex; align-items:center; gap:2px; border:1px solid var(--pg-line); border-radius:999px; padding:2px; background:var(--pg)}
+.zbtn{width:36px; height:34px; border:0; background:none; color:var(--pg-ink); font-size:21px; line-height:1; border-radius:999px; font-family:inherit; padding:0}
+.zbtn:disabled{opacity:.3}
+.zval{min-width:54px; height:34px; border:0; background:none; color:var(--pg-ink); font-size:13px; font-weight:700; font-variant-numeric:tabular-nums; border-radius:999px; font-family:inherit; padding:0 6px}
+.zbtn:active:not(:disabled), .zval:active{background:var(--pg-line)}
+
 /* page image mode */
-.imgwrap{padding:8px 8px 20px; overflow:auto; -webkit-overflow-scrolling:touch}
+.imgwrap{padding:8px 8px 14px; overflow:auto; -webkit-overflow-scrolling:touch; direction:ltr}
 .imgwrap canvas{display:block; margin:0 auto; border-radius:6px; box-shadow:0 2px 14px rgba(10,20,40,.16); background:#fff; direction:ltr}
 .imgwrap canvas.zoomed{max-width:none}
 

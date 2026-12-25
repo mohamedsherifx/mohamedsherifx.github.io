@@ -745,15 +745,43 @@ async function paintPage(resetScroll) {
 
 function pageFoot() {
   const z = PREFS.zoom || 1;
+  const zi = zoomIndex(z);
+  const label = '×' + ar(String(ZOOM_STEPS[zi]).replace('.', '٫'));
   return `<div class="pagefoot">
     <span>صفحة ${ar(S.page)} من ${ar(S.total)}</span>
-    <span style="display:flex;gap:6px">
-      ${S.mode === 'page' ? `<button data-z="${z >= 2.3 ? 1 : (z >= 1.5 ? 2.4 : 1.6)}" class="${z > 1 ? 'on' : ''}">${z > 1 ? 'تكبير ×' + ar(String(z).replace('.', '٫')) : 'تكبير'}</button>` : ''}
+    <span class="footctl">
+      ${S.mode === 'page' ? `<span class="zoomrow">
+        <button class="zbtn" data-z="-1" ${zi <= 0 ? 'disabled' : ''} aria-label="تصغير">−</button>
+        <button class="zval" data-zr="1" aria-label="إرجاع الحجم الأصلي">${label}</button>
+        <button class="zbtn" data-z="1" ${zi >= ZOOM_STEPS.length - 1 ? 'disabled' : ''} aria-label="تكبير">+</button>
+      </span>` : ''}
       <button data-m="text" class="${S.mode === 'text' ? 'on' : ''}">نص</button>
       <button data-m="page" class="${S.mode === 'page' ? 'on' : ''}">صفحة</button>
     </span>
   </div>`;
 }
+
+const ZOOM_STEPS = [1, 1.4, 1.8, 2.4, 3];
+function zoomIndex(z) {
+  let best = 0, bd = Infinity;
+  for (let i = 0; i < ZOOM_STEPS.length; i++) {
+    const d = Math.abs(ZOOM_STEPS[i] - (z || 1));
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+
+/* يعيد الرسم مع الحفاظ على مكان التمرير الأفقي */
+function repaintKeepScroll() {
+  const wrap = $('#iw');
+  if (wrap && wrap.scrollWidth > wrap.clientWidth + 4) {
+    S.zoomAnchor = wrap.scrollLeft / wrap.scrollWidth;
+  } else {
+    S.zoomAnchor = null;
+  }
+  paintPage(false);
+}
+
 function bindFoot() {
   $$('.pagefoot [data-m]').forEach(b => b.addEventListener('click', () => {
     if (S.mode === b.dataset.m) return;
@@ -762,8 +790,17 @@ function bindFoot() {
     paintPage(false);
   }));
   $$('.pagefoot [data-z]').forEach(b => b.addEventListener('click', () => {
-    PREFS.zoom = parseFloat(b.dataset.z); savePrefs();
-    paintPage(false);
+    const step = parseInt(b.dataset.z, 10) || 0;
+    const zi = clamp(zoomIndex(PREFS.zoom) + step, 0, ZOOM_STEPS.length - 1);
+    const nz = ZOOM_STEPS[zi];
+    if (Math.abs(nz - (PREFS.zoom || 1)) < 0.01) return;
+    PREFS.zoom = nz; savePrefs();
+    repaintKeepScroll();
+  }));
+  $$('.pagefoot [data-zr]').forEach(b => b.addEventListener('click', () => {
+    if ((PREFS.zoom || 1) === 1) return;
+    PREFS.zoom = 1; savePrefs();
+    repaintKeepScroll();
   }));
 }
 
@@ -786,12 +823,18 @@ async function paintImage(my) {
     cv.style.height = Math.floor(vp1.height * css) + 'px';
     wrap.innerHTML = '';
     wrap.appendChild(cv);
-    const foot = document.createElement('div');
-    foot.innerHTML = pageFoot();
-    wrap.appendChild(foot);
     await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
     if (my !== paintToken) return;
+    /* شريط الصفحة بره منطقة التمرير، عشان يفضل في متناول الإيد وانت مكبّر */
+    const foot = document.createElement('div');
+    foot.innerHTML = pageFoot();
+    body.appendChild(foot.firstElementChild);
     bindFoot();
+    if (S.zoomAnchor !== null && S.zoomAnchor !== undefined) {
+      const w = $('#iw');
+      if (w) w.scrollLeft = Math.round(S.zoomAnchor * w.scrollWidth);
+      S.zoomAnchor = null;
+    }
   } catch (e) {
     body.innerHTML = '<div class="page"><div class="empty">مقدرتش أرسم الصفحة. جرّب وضع «نص».</div></div>';
   }
