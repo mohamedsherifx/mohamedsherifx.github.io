@@ -1311,7 +1311,11 @@ function openSearch(seed) {
 
   const paint = (r) => {
     const hits = r.hits || [], fuzzy = r.fuzzy || [];
-    S.hits = hits.map(h => h.p); S.hitAt = -1;
+    /* التنقّل بيمشي على نتايج البحث الأساسية وبعدها «قريب من» */
+    const seen = {};
+    S.hits = [];
+    for (const h of hits.concat(fuzzy)) { if (!seen[h.p]) { seen[h.p] = 1; S.hits.push(h.p); } }
+    S.hitAt = -1;
     if (!hits.length && !fuzzy.length) {
       if (!r.done) { res.innerHTML = '<div class="empty">بيدوّر…</div>'; return; }
       res.innerHTML = '<div class="empty">مفيش نتايج لـ «' + esc(input.value.trim()) + '»' +

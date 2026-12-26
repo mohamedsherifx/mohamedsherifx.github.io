@@ -1,9 +1,9 @@
 /* قارئ الكتاب — service worker مستقل
    الكاش هنا بيغطي ملفات القارئ بس (pdf.js + الواجهة)، مش الكتاب نفسه.
    الكتاب بيتخزن في IndexedDB على الجهاز. */
-const CACHE = 'icu-book-v4';
+const CACHE = 'icu-book-v5';
 const SHELL = [
-  './', './index.html', './book.js?v=4', './book.css?v=4',
+  './', './index.html', './book.js?v=5', './book.css?v=5',
   './pdf.min.js', './pdf.worker.min.js',
   '../plex-400-ar.woff2', '../plex-700-ar.woff2',
   './std-fonts/LiberationSans-Regular.ttf',
