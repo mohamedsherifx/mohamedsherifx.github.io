@@ -1,4 +1,0 @@
-project_id = "spdmuukgbdkzqpepqmhs"
-
-[functions.verify-webauthn]
-verify_jwt = false
